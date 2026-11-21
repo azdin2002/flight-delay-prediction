@@ -5,7 +5,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
 **Master 2 – DevOps & Cloud Computing** · Module: Architecture Big Data · Project 13
 **Dataset:** [2015 Flight Delays and Cancellations](https://www.kaggle.com/datasets/usdot/flight-delays) (Kaggle, US DOT)
 
-> **Status:** initial setup. A component is marked as done only after it has been tested (see [Project status](#project-status)). The quick start below is the target procedure and is validated at the end of the project.
+> **Status:** Infrastructure, HDFS ingestion, Hive raw tables and clean views, and Spark–Hive interoperability are completed and tested. Spark ETL, analytics, machine learning, orchestration and dashboard implementation remain in progress. A component is marked as done only after it has been tested (see [Project status](#project-status)). The quick start below is the target procedure and is validated at the end of the project.
 
 ---
 
@@ -45,7 +45,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
  Kaggle CSV files
         |
         v
- HDFS  /data/raw          <- loaded by the Airflow ingestion task
+ HDFS  /flight-delay/raw   <- loaded by the ingestion pipeline
         |
         v
  Hive external tables (raw)
@@ -88,16 +88,17 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
 
 ## Technology stack
 
-Candidate versions; they are pinned only after the image availability and the Spark–Hive integration have been tested.
+> Versions are pinned and validated progressively through infrastructure and interoperability tests.
 
-| Component | Candidate version |
+| Component | Tested version / status |
 |---|---|
-| Hadoop (HDFS) | 3.3.6 |
-| Hive | 3.1.3 |
-| Spark | 3.5.x |
-| Airflow | 2.x (3.x only if tested) |
-| Superset | to be pinned |
+| Hadoop (HDFS) | 3.5.0 |
+| Hive Standalone Metastore | 4.1.0 |
+| Spark | 4.2.1 |
 | PostgreSQL | 16 |
+| Airflow | Not installed yet |
+| Superset | Not installed yet |
+| Docker Compose | v5.8.0 |
 
 Compatibility policy:
 
@@ -277,12 +278,22 @@ flight-delay-prediction/
 HDFS layout:
 
 ```text
-/data/raw/{flights,airlines,airports}/
-/data/curated/flights_partitioned/
-/models/flight_delay/
-/user/hive/warehouse/
-/tmp/
+/flight-delay/
+├── raw/
+│   ├── flights/
+│   ├── airlines/
+│   └── airports/
+├── reference/
+│   ├── airport_id_mapping/
+│   └── bts_master_coordinate/
+├── processed/
+├── models/
+└── checkpoints/
+
+/warehouse/tablespace/managed/hive/
 ```
+
+The `processed`, `models` and `checkpoints` directories are prepared for upcoming phases.
 
 ---
 
@@ -313,16 +324,21 @@ Updated only after a component has been tested.
 | Component | Status |
 |---|---|
 | Repository and structure | Completed |
-| Architecture documentation | In progress |
-| Dataset ingestion | Not started |
-| HDFS | Not started |
-| Hive (external and partitioned tables) | Not started |
-| Spark–Hive integration | Not started |
-| Spark SQL (joins and KPIs) | Not started |
+| Architecture documentation | Completed |
+| Dataset acquisition and inspection | Completed |
+| HDFS infrastructure and initialization | Completed |
+| Dataset upload to HDFS | Completed |
+| PostgreSQL Hive Metastore | Completed |
+| Hive raw external tables | Completed |
+| Hive clean views | Completed |
+| Spark infrastructure | Completed |
+| Spark–Hive interoperability | Completed |
+| Spark ETL and partitioned storage | Not started |
+| Spark SQL joins and KPIs | Not started |
 | Spark MLlib | Not started |
-| Airflow | Not started |
-| Superset | Not started |
-| Final testing | Not started |
+| Airflow orchestration | Not started |
+| Superset dashboard | Not started |
+| Final integration testing | Not started |
 
 ---
 
@@ -362,7 +378,6 @@ Updated only after a component has been tested.
 
 Master 2 DevOps & Cloud Computing – Module Architecture Big Data.
 
-- Members: _to be completed_
-- Supervisor: _to be completed_
+
 
 Dataset license and terms: see the Kaggle dataset page.
