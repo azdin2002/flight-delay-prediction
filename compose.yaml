@@ -129,6 +129,69 @@ services:
     mem_limit: 1536m
     cpus: 1.0
 
+
+  spark-master:
+    image: flight-prediction-spark:4.2.1
+    container_name: flight-prediction-spark-master
+    hostname: spark-master
+    restart: unless-stopped
+
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.master.Master
+      - --host
+      - spark-master
+      - --port
+      - "7077"
+      - --webui-port
+      - "8080"
+
+    ports:
+      - "127.0.0.1:7077:7077"
+      - "127.0.0.1:8080:8080"
+
+    networks:
+      - flight-network
+
+    mem_limit: 512m
+    cpus: 0.5
+
+    volumes:
+      - spark_ivy_cache:/opt/spark/.home/.ivy2.5.2
+
+  spark-worker:
+    image: flight-prediction-spark:4.2.1
+    container_name: flight-prediction-spark-worker
+    hostname: spark-worker
+    restart: unless-stopped
+
+    depends_on:
+      spark-master:
+        condition: service_started
+
+    command:
+      - /opt/spark/bin/spark-class
+      - org.apache.spark.deploy.worker.Worker
+      - spark://spark-master:7077
+      - --cores
+      - "2"
+      - --memory
+      - 2g
+      - --webui-port
+      - "8081"
+
+    ports:
+      - "127.0.0.1:8081:8081"
+
+    networks:
+      - flight-network
+
+    mem_limit: 2560m
+    cpus: 2.0
+
+    volumes:
+      - spark_ivy_cache:/opt/spark/.home/.ivy2.5.2
+
 volumes:
   postgres_data:
     name: flight_prediction_postgres
@@ -138,6 +201,9 @@ volumes:
 
   datanode_data:
     name: flight_prediction_datanode_data
+
+  spark_ivy_cache:
+    name: flight_prediction_spark_ivy
 
 networks:
   flight-network:
