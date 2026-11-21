@@ -1,0 +1,105 @@
+
+name: flight-delay-prediction
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: flight-prediction-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    networks:
+      - flight-network
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    mem_limit: 512m
+    cpus: 1.0
+
+  # One-time preparation of HDFS volume permissions
+  hdfs-permissions:
+    image: apache/hadoop:3.5.0
+    profiles: ["init"]
+    user: "0:0"
+    entrypoint: ["/bin/bash", "-lc"]
+    command: ["mkdir -p /data/namenode /data/datanode && chown -R 1001:100 /data/namenode /data/datanode"]
+    volumes:
+      - namenode_data:/data/namenode
+      - datanode_data:/data/datanode
+
+  namenode:
+    image: apache/hadoop:3.5.0
+    container_name: flight-prediction-namenode
+    hostname: namenode
+    restart: unless-stopped
+
+    command: ["hdfs", "namenode"]
+
+    ports:
+      - "9000:9000"
+      - "9870:9870"
+
+    volumes:
+      - ./config/hadoop/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hadoop/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - namenode_data:/data/namenode
+
+    networks:
+      - flight-network
+
+    mem_limit: 1g
+    cpus: 1.0
+
+  datanode:
+    image: apache/hadoop:3.5.0
+    container_name: flight-prediction-datanode
+    hostname: datanode
+    restart: unless-stopped
+
+    environment:
+      WAITFOR: namenode:9000
+      WAITFOR_TIMEOUT: 120
+
+    command: ["hdfs", "datanode"]
+
+    ports:
+      - "9864:9864"
+      - "9866:9866"
+
+    volumes:
+      - ./config/hadoop/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
+      - ./config/hadoop/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+      - datanode_data:/data/datanode
+
+    networks:
+      - flight-network
+
+    mem_limit: 1g
+    cpus: 1.0
+
+volumes:
+  postgres_data:
+    name: flight_prediction_postgres
+
+  namenode_data:
+    name: flight_prediction_namenode_data
+
+  datanode_data:
+    name: flight_prediction_datanode_data
+
+networks:
+  flight-network:
+    name: flight_prediction_network
+    driver: bridge
