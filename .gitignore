@@ -13,6 +13,7 @@ data/raw/*
 data/processed/
 data/curated/
 *.csv
+!data/reference/*.csv
 *.parquet
 
 # Python
