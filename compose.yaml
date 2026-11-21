@@ -89,6 +89,46 @@ services:
     mem_limit: 1g
     cpus: 1.0
 
+
+  hive-metastore:
+    image: apache/hive:standalone-metastore-4.1.0
+    container_name: flight-prediction-hive-metastore
+    hostname: hive-metastore
+    restart: unless-stopped
+
+    environment:
+      DB_DRIVER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      HADOOP_CONF_DIR: /opt/hive/conf
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+      namenode:
+        condition: service_started
+
+    ports:
+      - "127.0.0.1:9083:9083"
+
+    volumes:
+      - ./config/hive/conf/core-site.xml:/opt/hive/conf/core-site.xml:ro
+      - ./config/hive/conf/hdfs-site.xml:/opt/hive/conf/hdfs-site.xml:ro
+      - ./config/hive/conf/metastore-site.xml:/opt/hive/conf/metastore-site.xml:ro
+      - ./docker/hive/lib/postgresql.jar:/opt/hive/lib/postgres.jar:ro
+
+    networks:
+      - flight-network
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9083'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+    mem_limit: 1536m
+    cpus: 1.0
+
 volumes:
   postgres_data:
     name: flight_prediction_postgres
