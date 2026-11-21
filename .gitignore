@@ -1,0 +1,55 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Dataset and generated data
+data/raw/*
+!data/raw/.gitkeep
+data/processed/
+data/curated/
+*.csv
+*.parquet
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Airflow
+logs/
+airflow.cfg
+
+# Spark and Hadoop
+spark-warehouse/
+metastore_db/
+hadoop-data/
+
+# Machine learning
+models/
+*.pkl
+*.model
+*.joblib
+
+# Reports generated during execution
+reports/generated/
+
+# IDE and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.log
+*.tmp
