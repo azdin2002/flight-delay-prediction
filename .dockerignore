@@ -1,0 +1,9 @@
+**
+!docker/
+!docker/spark/
+!docker/spark/Dockerfile
+!docker/spark/conf/
+!docker/spark/conf/**
+!config/
+!config/spark/
+!config/spark/hive-site.xml

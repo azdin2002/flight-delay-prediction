@@ -132,6 +132,9 @@ services:
 
   spark-master:
     image: flight-prediction-spark:4.2.1
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
     container_name: flight-prediction-spark-master
     hostname: spark-master
     restart: unless-stopped
@@ -161,6 +164,9 @@ services:
 
   spark-worker:
     image: flight-prediction-spark:4.2.1
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
     container_name: flight-prediction-spark-worker
     hostname: spark-worker
     restart: unless-stopped

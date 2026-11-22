@@ -9,7 +9,8 @@ RUN mkdir -p /opt/spark/conf \
     /opt/spark/.home/.ivy2.5.2/jars \
     && chown -R 185:185 /opt/spark/conf /opt/spark/.home
 
-COPY --chown=spark:spark conf/ /opt/spark/conf/
+COPY --chown=spark:spark docker/spark/conf/ /opt/spark/conf/
+COPY --chown=spark:spark config/spark/hive-site.xml /opt/spark/conf/hive-site.xml
 
 ENV SPARK_CONF_DIR=/opt/spark/conf
 ENV HADOOP_CONF_DIR=/opt/spark/conf
