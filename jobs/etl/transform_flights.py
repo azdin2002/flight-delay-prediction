@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 from functools import reduce
 from typing import Any
+from urllib.parse import urlsplit
 
 from pyspark import StorageLevel
 from pyspark.sql import DataFrame, SparkSession, functions as F
@@ -13,10 +15,16 @@ from pyspark.sql import DataFrame, SparkSession, functions as F
 
 SOURCE_TABLE = "flight_delay.flights"
 EXPECTED_SOURCE_COUNT = 5_819_079
+DEFAULT_APP_NAME = "FlightDelayETL"
 OUTPUT_PATH = (
     "hdfs://namenode:9000/flight-delay/processed/flights_partitioned/"
 )
 PARTITION_COLUMNS = ("airline", "month")
+# The previous write used two concurrent 768 MiB executors and 32 large
+# keyed partitions. Keep a single executor active and split the write shuffle
+# more finely to cap per-task and aggregate worker memory use.
+MAX_EXECUTOR_CORES = 1
+DEFAULT_SHUFFLE_PARTITIONS = 64
 
 EXPECTED_SOURCE_SCHEMA = (
     ("year", "int"),
@@ -79,7 +87,61 @@ NORMALIZED_STRING_COLUMNS = (
 )
 
 
-def parse_arguments() -> argparse.Namespace:
+def positive_integer(value: str) -> int:
+    """Parse a positive integer for Spark shuffle partition counts."""
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a positive integer") from error
+    if parsed <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def non_empty_app_name(value: str) -> str:
+    """Validate and normalize a Spark application name."""
+    app_name = value.strip()
+    if not app_name or any(ord(character) < 32 or ord(character) == 127 for character in app_name):
+        raise argparse.ArgumentTypeError(
+            "must be non-empty and contain no control characters"
+        )
+    return app_name
+
+
+def hdfs_output_path(value: str) -> str:
+    """Require an absolute HDFS URI without credentials or URI suffixes."""
+    output_path = value.strip()
+    if not output_path or any(character.isspace() for character in output_path):
+        raise argparse.ArgumentTypeError(
+            "must be non-empty and contain no whitespace"
+        )
+
+    try:
+        parsed = urlsplit(output_path)
+        port = parsed.port
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a valid HDFS URI") from error
+
+    if (
+        parsed.scheme.lower() != "hdfs"
+        or not parsed.hostname
+        or not parsed.path.startswith("/")
+        or parsed.path == "/"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or any(part == ".." for part in parsed.path.split("/"))
+    ):
+        raise argparse.ArgumentTypeError(
+            "must be an absolute HDFS URI without credentials, query, or fragment"
+        )
+    if port is not None and not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("HDFS URI port is out of range")
+    return output_path
+
+
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Validate and transform flight_delay.flights."
     )
@@ -94,16 +156,45 @@ def parse_arguments() -> argparse.Namespace:
         action="store_true",
         help="Write Parquet to the configured path; never overwrites a target.",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--shuffle-partitions",
+        type=positive_integer,
+        default=DEFAULT_SHUFFLE_PARTITIONS,
+        help=(
+            "Number of keyed Spark shuffle partitions before output "
+            f"(default: {DEFAULT_SHUFFLE_PARTITIONS})."
+        ),
+    )
+    parser.add_argument(
+        "--output-path",
+        type=hdfs_output_path,
+        default=OUTPUT_PATH,
+        help=f"HDFS Parquet destination (default: {OUTPUT_PATH}).",
+    )
+    parser.add_argument(
+        "--app-name",
+        type=non_empty_app_name,
+        default=DEFAULT_APP_NAME,
+        help=f"Spark application name (default: {DEFAULT_APP_NAME}).",
+    )
+    return parser.parse_args(argv)
 
 
-def create_spark_session() -> SparkSession:
-    return (
+def create_spark_session(app_name: str = DEFAULT_APP_NAME) -> SparkSession:
+    spark = (
         SparkSession.builder
-        .appName("FlightDelayETL")
+        .appName(app_name)
+        .config("spark.cores.max", str(MAX_EXECUTOR_CORES))
         .enableHiveSupport()
         .getOrCreate()
     )
+    actual_app_name = spark.sparkContext.appName
+    if actual_app_name != app_name:
+        raise RuntimeError(
+            "Spark application name mismatch: "
+            f"requested={app_name!r}, actual={actual_app_name!r}"
+        )
+    return spark
 
 
 def _expected_schema_text() -> list[tuple[str, str]]:
@@ -385,7 +476,11 @@ def _count_where(condition: F.Column, alias: str) -> F.Column:
 
 
 def count_exact_duplicate_excess_rows(source: DataFrame) -> int:
-    """Count exact duplicate rows beyond the first copy of each row."""
+    """Count exact source-row duplicates for a separate quality check.
+
+    This compares every source column and is intentionally not called by the
+    main ETL, where it would add a wide, high-cardinality shuffle.
+    """
     duplicates = (
         source.groupBy(*source.columns)
         .count()
@@ -397,7 +492,7 @@ def count_exact_duplicate_excess_rows(source: DataFrame) -> int:
 
 
 def collect_quality_metrics(
-    source: DataFrame, curated: DataFrame, duplicate_count: int
+    source: DataFrame, curated: DataFrame
 ) -> dict[str, Any]:
     expressions: list[F.Column] = [
         F.count(F.lit(1)).cast("long").alias("output_row_count"),
@@ -435,7 +530,6 @@ def collect_quality_metrics(
         for name in NUMERIC_SOURCE_COLUMNS
     ]
     row.update(source.agg(*null_expressions).first().asDict())
-    row["duplicate_excess_row_count"] = duplicate_count
     return row
 
 
@@ -445,11 +539,6 @@ def report_quality_metrics(
     print("\n===== DATA QUALITY REPORT =====", flush=True)
     print(f"Source row count: {source_row_count:,}", flush=True)
     print(f"Output row count: {metrics['output_row_count']:,}", flush=True)
-    print(
-        "Exact duplicate excess rows: "
-        f"{metrics['duplicate_excess_row_count']:,}",
-        flush=True,
-    )
     for name in (
         "invalid_date_count",
         "invalid_scheduled_time_count",
@@ -483,15 +572,116 @@ def hdfs_path_exists(spark: SparkSession, path: str) -> bool:
     return bool(filesystem.exists(hadoop_path))
 
 
-def write_curated_data(curated: DataFrame, output_path: str = OUTPUT_PATH) -> None:
+def is_write_authorized(args: argparse.Namespace) -> bool:
+    """Authorize output only for an explicit write-only invocation."""
+    return bool(args.write and not args.dry_run)
+
+
+def repartition_for_output(
+    curated: DataFrame,
+    shuffle_partitions: int = DEFAULT_SHUFFLE_PARTITIONS,
+) -> DataFrame:
+    """Hash repartition by output keys to bound per-task write volume."""
+    if (
+        isinstance(shuffle_partitions, bool)
+        or not isinstance(shuffle_partitions, int)
+        or shuffle_partitions <= 0
+    ):
+        raise ValueError("shuffle_partitions must be a positive integer")
+    return curated.repartition(
+        shuffle_partitions,
+        "airline",
+        "month",
+    )
+
+
+def collect_shuffle_partition_metrics(repartitioned: DataFrame) -> dict[str, Any]:
+    """Measure row and distinct-key distribution across the actual partitions."""
+    partition_count = repartitioned.rdd.getNumPartitions()
+    keyed_rows = repartitioned.select(
+        F.spark_partition_id().alias("shuffle_partition_id"),
+        F.col("airline"),
+        F.col("month"),
+    )
+    summaries = (
+        keyed_rows.groupBy("shuffle_partition_id")
+        .agg(
+            F.count(F.lit(1)).cast("long").alias("rows"),
+            F.countDistinct(F.struct("airline", "month")).alias("keys"),
+        )
+        .collect()
+    )
+    observed = {
+        int(row.shuffle_partition_id): {
+            "rows": int(row.rows),
+            "distinct_keys": int(row.keys),
+        }
+        for row in summaries
+    }
+    distribution = [
+        {
+            "partition_id": partition_id,
+            **observed.get(partition_id, {"rows": 0, "distinct_keys": 0}),
+        }
+        for partition_id in range(partition_count)
+    ]
+    row_counts = [entry["rows"] for entry in distribution]
+    total_rows = sum(row_counts)
+    return {
+        "shuffle_partition_count": partition_count,
+        "row_count": total_rows,
+        "minimum_rows": min(row_counts, default=0),
+        "maximum_rows": max(row_counts, default=0),
+        "average_rows": total_rows / partition_count if partition_count else 0.0,
+        "active_partition_count": sum(count > 0 for count in row_counts),
+        "empty_partition_count": sum(count == 0 for count in row_counts),
+        "partitions_with_multiple_keys": sum(
+            entry["distinct_keys"] > 1 for entry in distribution
+        ),
+        "distribution": distribution,
+    }
+
+
+def report_shuffle_partition_metrics(metrics: dict[str, Any]) -> None:
+    print("\n===== SHUFFLE PARTITION REPORT =====", flush=True)
+    for key in (
+        "shuffle_partition_count",
+        "row_count",
+        "minimum_rows",
+        "maximum_rows",
+        "average_rows",
+        "active_partition_count",
+        "empty_partition_count",
+        "partitions_with_multiple_keys",
+    ):
+        print(f"{key}: {metrics[key]}", flush=True)
+    print(
+        "Rows and distinct airline/month keys per shuffle partition: "
+        + json.dumps(metrics["distribution"], sort_keys=True),
+        flush=True,
+    )
+
+
+def write_curated_data(
+    curated: DataFrame,
+    output_path: str = OUTPUT_PATH,
+    shuffle_partitions: int = DEFAULT_SHUFFLE_PARTITIONS,
+    *,
+    write_authorized: bool = False,
+) -> None:
     """Write Parquet once, refusing to overwrite any existing target."""
+    if write_authorized is not True:
+        raise PermissionError(
+            "Parquet output is not authorized for this invocation."
+        )
     spark = curated.sparkSession
     if hdfs_path_exists(spark, output_path):
         raise FileExistsError(
             f"Output target already exists; refusing to overwrite: {output_path}"
         )
+    repartitioned = repartition_for_output(curated, shuffle_partitions)
     (
-        curated.write
+        repartitioned.write
         .format("parquet")
         .mode("errorifexists")
         .partitionBy(*PARTITION_COLUMNS)
@@ -501,17 +691,18 @@ def write_curated_data(curated: DataFrame, output_path: str = OUTPUT_PATH) -> No
 
 def main() -> None:
     args = parse_arguments()
-    spark = create_spark_session()
+    spark = create_spark_session(args.app_name)
     spark.sparkContext.setLogLevel("ERROR")
     source: DataFrame | None = None
+    output_path = args.output_path
 
     try:
-        target_exists = hdfs_path_exists(spark, OUTPUT_PATH)
-        print(f"Output target: {OUTPUT_PATH}", flush=True)
+        target_exists = hdfs_path_exists(spark, output_path)
+        print(f"Output target: {output_path}", flush=True)
         print(f"Output target exists: {target_exists}", flush=True)
         if args.write and target_exists:
             raise FileExistsError(
-                f"Output target already exists; refusing to overwrite: {OUTPUT_PATH}"
+                f"Output target already exists; refusing to overwrite: {output_path}"
             )
 
         source = verify_remote_source(spark).persist(StorageLevel.MEMORY_AND_DISK)
@@ -519,8 +710,7 @@ def main() -> None:
         validate_source_count(source_row_count)
 
         curated = transform_flights(source)
-        duplicate_count = count_exact_duplicate_excess_rows(source)
-        metrics = collect_quality_metrics(source, curated, duplicate_count)
+        metrics = collect_quality_metrics(source, curated)
         report_quality_metrics(source_row_count, metrics)
 
         if metrics["output_row_count"] != source_row_count:
@@ -529,10 +719,37 @@ def main() -> None:
                 "refusing to write data."
             )
 
-        if args.write:
-            write_curated_data(curated)
+        write_authorized = is_write_authorized(args)
+        if write_authorized:
+            write_curated_data(
+                curated,
+                output_path=output_path,
+                shuffle_partitions=args.shuffle_partitions,
+                write_authorized=write_authorized,
+            )
             print("Parquet write completed; Hive table was not registered.", flush=True)
         else:
+            repartitioned = repartition_for_output(
+                curated,
+                args.shuffle_partitions,
+            )
+            print("Physical plan for keyed output repartition:", flush=True)
+            repartitioned.explain()
+            shuffle_metrics = collect_shuffle_partition_metrics(repartitioned)
+            report_shuffle_partition_metrics(shuffle_metrics)
+            if (
+                shuffle_metrics["shuffle_partition_count"]
+                != args.shuffle_partitions
+            ):
+                raise RuntimeError(
+                    "Actual shuffle partition count differs from the requested "
+                    "count; refusing to report a successful dry run."
+                )
+            if shuffle_metrics["row_count"] != EXPECTED_SOURCE_COUNT:
+                raise RuntimeError(
+                    "Dry-run repartition did not preserve the expected source "
+                    "row count."
+                )
             print("DRY RUN PASSED. No HDFS output was written.", flush=True)
     finally:
         if source is not None:

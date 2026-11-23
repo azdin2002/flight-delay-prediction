@@ -5,7 +5,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
 **Master 2 – DevOps & Cloud Computing** · Module: Architecture Big Data · Project 13
 **Dataset:** [2015 Flight Delays and Cancellations](https://www.kaggle.com/datasets/usdot/flight-delays) (Kaggle, US DOT)
 
-> **Status:** Infrastructure, HDFS ingestion, Hive raw tables and clean views, and Spark–Hive interoperability are completed and tested. Spark ETL, analytics, machine learning, orchestration and dashboard implementation remain in progress. A component is marked as done only after it has been tested (see [Project status](#project-status)). The quick start below is the target procedure and is validated at the end of the project.
+> **Status:** Infrastructure, HDFS ingestion, Hive raw tables and clean views, Spark–Hive interoperability, and the curated Parquet write with external Hive registration are completed and tested. Analytics, machine learning, orchestration and dashboard implementation remain in progress. A component is marked as done only after it has been tested (see [Project status](#project-status)). The quick start below is the target procedure and is validated at the end of the project.
 
 ---
 
@@ -54,7 +54,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
  Spark ETL (cleaning, typing)
         |
         v
- Hive external table  flights_partitioned
+ Hive external table  curated_flights
  (Parquet, PARTITIONED BY airline, month)
         |
         +-----------------------------+
@@ -123,7 +123,7 @@ Known data-quality points, handled in the Spark ETL and documented in the report
 - `ARRIVAL_DELAY` is missing for cancelled and diverted flights.
 - The delay-cause columns are mostly null.
 - Some airport codes in `flights.csv` are numeric and do not match `airports.csv` (LEFT JOIN, unmatched codes are counted).
-- There is no unique flight identifier, so identical rows are not treated as duplicates.
+- There is no unique flight identifier. An exact 31-column duplicate check is retained as a separate data-quality operation; the main ETL keeps every input row and does not run that check.
 
 ---
 
@@ -139,19 +139,45 @@ Known data-quality points, handled in the Spark ETL and documented in the report
 **Storage**
 
 - Every Hive table that Spark reads or writes is **external** (managed Hive tables can be ACID, which Spark cannot reliably read).
-- `flights_partitioned` is stored as Parquet and partitioned by airline and month: at most 14 × 12 = 168 partitions, to avoid small partitions.
+- `curated_flights` is an external Parquet table at `processed/flights_partitioned`, partitioned by airline and month. The production dataset has 162 registered airline/month partitions.
 
 **Indicators (Spark SQL)**
 
 | Table | Granularity | Indicators |
 |---|---|---|
-| `kpi_airline` | Airline | Flights, delay rate, average delay, cancellation rate |
-| `kpi_airport` | Origin airport | Same |
-| `kpi_monthly` | Month | Flights, delay rate |
-| `kpi_hour` | Scheduled departure hour | Delay rate |
-| `kpi_causes` | Airline / month | Total delay minutes per supplied cause |
+| `kpi_airline` | Airline | Counts, eligible delay rate, cancellation/diversion rates, delay means |
+| `kpi_airport` | Origin or destination airport | Separate role-specific performance with mapped airport references |
+| `kpi_monthly` | Flight date year/month | Counts, rates, delay means and quality metrics |
+| `kpi_hour` | Scheduled departure hour | Counts, rates, delay means and invalid-time group |
+| `kpi_causes` | Delay cause | Cause information quality, positive-flight counts, minutes and share |
 
-The delay rate excludes cancelled flights and records without arrival delay; the cancellation rate uses all scheduled flights.
+Delay rate uses `is_delay_rate_eligible`; cancellation and diversion rates use all source flights. Airport, average-delay, and cause-population definitions are documented in [Phase 5 analytics](docs/phase5-spark-sql-analytics.md).
+
+**Building analytics:** `spark-submit jobs/analytics/build_kpis.py` validates and reports the five KPI datasets without writing. Persistent Parquet output requires `--write` and defaults to `hdfs://namenode:9000/flight-delay/analytics/<table>`. The prepared external-table DDL is `sql/analytics/register_kpis.sql`; registration is a separate operation.
+
+**ETL row preservation and duplicate checks**
+
+- The main ETL applies row-wise transformations and validates the source schema and expected source count. It compares the curated row count with the source row count before reporting success or writing.
+- Exact duplicate detection compares all 31 source columns and counts excess copies without removing rows. It is not executed during the main ETL because it requires an expensive full-row shuffle; keep it as a separate data-quality check.
+- Equal source and curated row counts detect a net count change, but do not prove row-by-row identity. The main ETL's row-wise transformations and lack of row filters or joins provide its row-preservation guarantee.
+- A future Airflow DAG can orchestrate the duplicate-quality check as a separate task, independently of the main ETL.
+
+**Running the flight ETL**
+
+- `--shuffle-partitions` controls the keyed shuffle and defaults to `64` to reduce rows handled by each output task. The ETL caps the application at one executor core so the single 2.5 GiB worker does not run two executor tasks concurrently during the write.
+- `--output-path` selects the HDFS Parquet destination. Its default production path is `hdfs://namenode:9000/flight-delay/processed/flights_partitioned/`.
+- `--app-name` sets the Spark application name and defaults to `FlightDelayETL`.
+- The staging Parquet output was validated, promoted to production, and registered as external `curated_flights` with 162 partitions on 2026-11-23. The historical staging command below is an execution record, not a command to rerun. See the [production promotion and Hive plan](docs/phase3-production-promotion-hive-plan.md).
+
+```bash
+spark-submit jobs/etl/transform_flights.py \
+  --write \
+  --shuffle-partitions 64 \
+  --app-name FlightDelayStageWrite-20261122T221134Z \
+  --output-path hdfs://namenode:9000/flight-delay/processed/staging/flights_partitioned_first_write_20261122T221134Z/
+```
+
+> **Warning:** `--write` performs a real HDFS Parquet write. It refuses an existing target and uses `errorifexists`; it does not register a Hive table. Review the selected HDFS path and available capacity before running it.
 
 **Machine learning (Spark MLlib only)**
 
@@ -333,8 +359,8 @@ Updated only after a component has been tested.
 | Hive clean views | Completed |
 | Spark infrastructure | Completed |
 | Spark–Hive interoperability | Completed |
-| Spark ETL and partitioned storage | Not started |
-| Spark SQL joins and KPIs | Not started |
+| Spark ETL and partitioned storage | Production Parquet validated; external Hive table and 162 partitions registered |
+| Spark SQL joins and KPIs | Five KPI datasets passed read-only Spark/Hive validation; persistent outputs and Hive registration remain pending |
 | Spark MLlib | Not started |
 | Airflow orchestration | Not started |
 | Superset dashboard | Not started |
