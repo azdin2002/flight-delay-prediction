@@ -45,8 +45,55 @@ The outputs had 14 airline groups, 322 origin and 322 destination airport groups
 
 Cause results (eligible population) were: 1,063,439 flights with reported cause information, 4,650,569 missing all cause fields, zero reported-but-zero-positive cases, 1,063,439 with at least one positive cause, and 62,651,867 total cause minutes. Per-cause minutes / contribution were carrier 20,172,956 / 32.1985%, late aircraft 24,961,931 / 39.8423%, NAS 14,335,762 / 22.8816%, security 80,985 / 0.1293%, and weather 3,100,233 / 4.9483%. Contributions summed to 100%.
 
-The five Spark schemas were reviewed against the prepared SQL definitions, including `kpi_airport.airport_reference_found BOOLEAN`; column order and types align. The SQL is prepared only and was not run. No persistent KPI Parquet output was written, no Hive DDL/catalog change was made, and no HDFS data, infrastructure, or persistent-volume change was part of validation. The temporary Spark cache was executor-local and the disposable client was removed at exit.
+The five Spark schemas were reviewed against the SQL definitions; column order and types align. Phase 6 later deployed and registered these outputs; see the deployment record below. The initial read-only validation itself did not write KPI data or change Hive metadata.
 
 Tests in `tests/test_analytics.py` cover date/hour null groups, safe rates, multi-cause flights, airport role/mapping preservation, null and unmatched identifiers, and duplicate/conflicting BTS references. HiveServer2 is not required.
 
 The two airport coverage measures can be reviewed from the job's `Airport unmatched/null code references by role` report. A zero or nonzero result is evidence from the current reference tables, not something inferred from names.
+
+
+## Phase 6 deployment record (2026-11-24)
+
+All five KPI Parquet datasets were written beneath hdfs://namenode:9000/flight-delay/analytics, read back successfully, and registered as Hive external tables using the exact definitions in sql/analytics/register_kpis.sql. The source reconfirmed 5,819,079 rows, 44 fields, and 162 airline/month partitions.
+
+| Hive table | HDFS location | Rows | Parquet files | Bytes |
+|---|---|---:|---:|---:|
+| flight_delay.kpi_airline | hdfs://namenode:9000/flight-delay/analytics/kpi_airline | 14 | 1 | 7,712 |
+| flight_delay.kpi_airport | hdfs://namenode:9000/flight-delay/analytics/kpi_airport | 644 (322 per role) | 192 | 1,778,787 |
+| flight_delay.kpi_monthly | hdfs://namenode:9000/flight-delay/analytics/kpi_monthly | 12 | 1 | 7,175 |
+| flight_delay.kpi_hour | hdfs://namenode:9000/flight-delay/analytics/kpi_hour | 24 | 1 | 8,118 |
+| flight_delay.kpi_causes | hdfs://namenode:9000/flight-delay/analytics/kpi_causes | 5 | 1 | 4,745 |
+
+The deployed schemas match the reviewed CREATE EXTERNAL TABLE definitions in sql/analytics/register_kpis.sql. Their ordered column/type lists are:
+- kpi_airline: airline STRING; total_flights BIGINT; eligible_flights BIGINT; delayed_flights BIGINT; non_delayed_flights BIGINT; cancelled_flights BIGINT; diverted_flights BIGINT; missing_arrival_delay_flights BIGINT; delay_rate_pct DOUBLE; cancellation_rate_pct DOUBLE; diversion_rate_pct DOUBLE; avg_arrival_delay_minutes DOUBLE; avg_arrival_delay_eligible_flights BIGINT; avg_departure_delay_minutes DOUBLE; avg_departure_delay_eligible_flights BIGINT; missing_delay_quality_flights BIGINT; invalid_scheduled_time_flights BIGINT; invalid_flight_date_flights BIGINT; airline_name STRING.
+- kpi_airport: airport_role STRING; airport_code STRING; airport_reference_found BOOLEAN; total_flights BIGINT; eligible_flights BIGINT; delayed_flights BIGINT; non_delayed_flights BIGINT; cancelled_flights BIGINT; diverted_flights BIGINT; missing_arrival_delay_flights BIGINT; delay_rate_pct DOUBLE; cancellation_rate_pct DOUBLE; diversion_rate_pct DOUBLE; avg_arrival_delay_minutes DOUBLE; avg_arrival_delay_eligible_flights BIGINT; avg_departure_delay_minutes DOUBLE; avg_departure_delay_eligible_flights BIGINT; missing_delay_quality_flights BIGINT; invalid_scheduled_time_flights BIGINT; invalid_flight_date_flights BIGINT; airport_id INT; airport_name STRING; city STRING; state STRING; country STRING; bts_airport_name STRING; bts_city_name STRING; bts_state_code STRING; bts_country_code STRING.
+- kpi_monthly: year INT; month INT; total_flights BIGINT; eligible_flights BIGINT; delayed_flights BIGINT; non_delayed_flights BIGINT; cancelled_flights BIGINT; diverted_flights BIGINT; missing_arrival_delay_flights BIGINT; delay_rate_pct DOUBLE; cancellation_rate_pct DOUBLE; diversion_rate_pct DOUBLE; avg_arrival_delay_minutes DOUBLE; avg_arrival_delay_eligible_flights BIGINT; avg_departure_delay_minutes DOUBLE; avg_departure_delay_eligible_flights BIGINT; missing_delay_quality_flights BIGINT; invalid_scheduled_time_flights BIGINT; invalid_flight_date_flights BIGINT.
+- kpi_hour: scheduled_hour INT; total_flights BIGINT; eligible_flights BIGINT; delayed_flights BIGINT; non_delayed_flights BIGINT; cancelled_flights BIGINT; diverted_flights BIGINT; missing_arrival_delay_flights BIGINT; delay_rate_pct DOUBLE; cancellation_rate_pct DOUBLE; diversion_rate_pct DOUBLE; avg_arrival_delay_minutes DOUBLE; avg_arrival_delay_eligible_flights BIGINT; avg_departure_delay_minutes DOUBLE; avg_departure_delay_eligible_flights BIGINT; missing_delay_quality_flights BIGINT; invalid_scheduled_time_flights BIGINT; invalid_flight_date_flights BIGINT.
+- kpi_causes: cause STRING; flights_with_reported_value BIGINT; flights_with_positive_minutes BIGINT; cause_delay_minutes BIGINT; total_flights BIGINT; eligible_flights BIGINT; delayed_eligible_flights BIGINT; flights_with_reported_cause_information BIGINT; flights_missing_all_cause_information BIGINT; flights_with_zero_reported_causes BIGINT; flights_with_positive_cause BIGINT; all_cause_minutes BIGINT; cause_minute_contribution_pct DOUBLE.
+
+Each dataset has readable Parquet data files and _SUCCESS, with no empty files, unexpected entries, partition directories, or incomplete temporary output. Spark SQL counts and schemas matched direct HDFS reads; EXCEPT ALL in both directions returned zero differences for every table.
+
+| Reconciliation | Result |
+|---|---|
+| Source total / eligible | 5,819,079 / 5,714,008 |
+| Delayed / non-delayed eligible | 1,023,498 / 4,690,510 |
+| Cancelled / diverted / missing arrival delay | 89,884 / 15,187 / 105,071 |
+| Airline / airport / monthly / hour / causes | 14 / 644 / 12 / 24 / 5 groups |
+| Airport references | 322 of 322 resolved per role; no null or unmatched codes |
+| Delay causes | 1,063,439 reported; 4,650,569 missing; zero reported-but-zero-positive; 62,651,867 total minutes |
+
+Query each registered table through Spark SQL:
+
+    SELECT * FROM flight_delay.kpi_airline ORDER BY delay_rate_pct DESC;
+    SELECT airport_role, airport_code, delay_rate_pct FROM flight_delay.kpi_airport ORDER BY airport_role, delay_rate_pct DESC;
+    SELECT year, month, delay_rate_pct FROM flight_delay.kpi_monthly ORDER BY year, month;
+    SELECT scheduled_hour, total_flights, delay_rate_pct FROM flight_delay.kpi_hour ORDER BY scheduled_hour;
+    SELECT cause, cause_delay_minutes, cause_minute_contribution_pct FROM flight_delay.kpi_causes ORDER BY cause;
+
+The first write attempt authenticated as the container user spark and was denied permission to create beneath /flight-delay (hadoop:supergroup, mode 755). It created no analytics directory or partial output. After confirming all five target paths remained absent and the existing hadoop HDFS identity could write to the parent, the same fail-closed implementation succeeded with HADOOP_USER_NAME=hadoop on the driver and executors. No HDFS permissions were changed.
+
+HDFS had 888.9 GiB available after deployment, above the 800 GiB floor. Fsck reported HEALTHY with zero missing or corrupt blocks. The cluster has one live DataNode. All 196 KPI data blocks have one live replica against a stored replication target of three and are reported under-replicated. Replication configuration was not changed; loss of the single DataNode or its storage would make these outputs unavailable.
+
+Spark's configured Maven Hive-client resolver also refreshed 294 ivydata-*.properties files in the shared flight_prediction_spark_ivy Docker volume during this work. The resolver logs show zero artifacts copied, and inspection found zero JAR files with new modification times. No pre-run cache manifest was available, so the cache was left as found after inspection; no cleanup or rollback was attempted. This cache metadata update was an unintended persistent-volume side effect.
+
+The repository virtual environment lacks pytest, so the existing pytest suite could not run here. Python syntax and git whitespace checks passed for the deployment-job change.

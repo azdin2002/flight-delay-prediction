@@ -424,6 +424,9 @@ def _run_outputs(spark: SparkSession, source: DataFrame, base_path: str, selecte
         for name in selected:
             frame = outputs[name]
             target = f"{base_path.rstrip('/')}/{name}"
+            path = spark._jvm.org.apache.hadoop.fs.Path(target)
+            if path.getFileSystem(fs_conf).exists(path):
+                raise FileExistsError(f"Refusing to overwrite existing output: {target}")
             frame.write.mode("errorifexists").parquet(target)
             print(f"Wrote {target}", flush=True)
     if airport is not None:

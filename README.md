@@ -153,7 +153,7 @@ Known data-quality points, handled in the Spark ETL and documented in the report
 
 Delay rate uses `is_delay_rate_eligible`; cancellation and diversion rates use all source flights. Airport, average-delay, and cause-population definitions are documented in [Phase 5 analytics](docs/phase5-spark-sql-analytics.md).
 
-**Building analytics:** `spark-submit jobs/analytics/build_kpis.py` validates and reports the five KPI datasets without writing. Persistent Parquet output requires `--write` and defaults to `hdfs://namenode:9000/flight-delay/analytics/<table>`. The prepared external-table DDL is `sql/analytics/register_kpis.sql`; registration is a separate operation.
+**KPI deployment (2026-11-24):** The five validated Parquet datasets are deployed beneath hdfs://namenode:9000/flight-delay/analytics/ and registered as external Hive tables: flight_delay.kpi_airline (14 rows), kpi_airport (644), kpi_monthly (12), kpi_hour (24), and kpi_causes (5). Schemas and validation are documented in [Phase 5 analytics](docs/phase5-spark-sql-analytics.md). Query them through Spark SQL, for example SELECT * FROM flight_delay.kpi_airline;. The reviewed DDL is sql/analytics/register_kpis.sql. The HDFS parent is owned by hadoop with mode 755; writes use the existing hadoop HDFS identity for driver and executors. HDFS has one DataNode; KPI blocks remain under-replicated against target replication three.
 
 **ETL row preservation and duplicate checks**
 
