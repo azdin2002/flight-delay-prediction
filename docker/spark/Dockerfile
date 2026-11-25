@@ -11,6 +11,10 @@ RUN mkdir -p /opt/spark/conf \
 
 COPY --chown=spark:spark docker/spark/conf/ /opt/spark/conf/
 COPY --chown=spark:spark config/spark/hive-site.xml /opt/spark/conf/hive-site.xml
+COPY docker/spark/requirements.txt /tmp/spark-requirements.txt
+RUN python3 -m pip install --no-cache-dir \
+    -r /tmp/spark-requirements.txt \
+    && rm /tmp/spark-requirements.txt
 
 ENV SPARK_CONF_DIR=/opt/spark/conf
 ENV HADOOP_CONF_DIR=/opt/spark/conf
