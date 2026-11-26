@@ -5,7 +5,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
 **Master 2 – DevOps & Cloud Computing** · Module: Architecture Big Data · Project 13
 **Dataset:** [2015 Flight Delays and Cancellations](https://www.kaggle.com/datasets/usdot/flight-delays) (Kaggle, US DOT)
 
-> **Status:** Infrastructure, HDFS ingestion, Hive raw tables and clean views, Spark–Hive interoperability, and the curated Parquet write with external Hive registration are completed and tested. Analytics, machine learning, orchestration and dashboard implementation remain in progress. A component is marked as done only after it has been tested (see [Project status](#project-status)). The quick start below is the target procedure and is validated at the end of the project.
+> **Status:** Historical project records document the curated Parquet deployment and five KPI datasets registered in Hive. The current Docker engine returned HTTP 500 during runtime verification, so HDFS and Hive state have not been rechecked in this session. Model selection and a reconstructed evaluation are documented, but no model is persisted. Airflow orchestration and the Superset dashboard have not been started. The quick start below remains a target procedure and is not validated end to end.
 
 ---
 
@@ -360,8 +360,8 @@ Updated only after a component has been tested.
 | Spark infrastructure | Completed |
 | Spark–Hive interoperability | Completed |
 | Spark ETL and partitioned storage | Production Parquet validated; external Hive table and 162 partitions registered |
-| Spark SQL joins and KPIs | Five KPI datasets passed read-only Spark/Hive validation; persistent outputs and Hive registration remain pending |
-| Spark MLlib | Not started |
+| Spark SQL joins and KPIs | Done in the documented 2026-11-24 deployment; live HDFS/Hive state not re-verified in this session |
+| Spark MLlib | Model selection and reconstructed evaluation documented; model not persisted |
 | Airflow orchestration | Not started |
 | Superset dashboard | Not started |
 | Final integration testing | Not started |
