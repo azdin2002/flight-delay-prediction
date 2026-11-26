@@ -54,3 +54,5 @@ Thumbs.db
 # Temporary files
 *.log
 *.tmp
+
+/backups/
