@@ -158,14 +158,14 @@ Delay rate uses `is_delay_rate_eligible`; cancellation and diversion rates use a
 **ETL row preservation and duplicate checks**
 
 - The main ETL applies row-wise transformations and validates the source schema and expected source count. It compares the curated row count with the source row count before reporting success or writing.
-- Exact duplicate detection compares all 31 source columns and counts excess copies without removing rows. It is not executed during the main ETL because it requires an expensive full-row shuffle; keep it as a separate data-quality check.
+- The source has 31 business columns and no natural unique ID. The ETL's `source_record_id` combines the stable input-file URI with a canonical full typed row and duplicate-occurrence ordinal; repeated rows are retained. Exact duplicate detection counts excess copies without removing rows and remains a separate quality check because it requires a full-row shuffle.
 - Equal source and curated row counts detect a net count change, but do not prove row-by-row identity. The main ETL's row-wise transformations and lack of row filters or joins provide its row-preservation guarantee.
 - A future Airflow DAG can orchestrate the duplicate-quality check as a separate task, independently of the main ETL.
 
 **Running the flight ETL**
 
 - `--shuffle-partitions` controls the keyed shuffle and defaults to `64` to reduce rows handled by each output task. The ETL caps the application at one executor core so the single 2.5 GiB worker does not run two executor tasks concurrently during the write.
-- `--output-path` selects the HDFS Parquet destination. Its default production path is `hdfs://namenode:9000/flight-delay/processed/flights_partitioned/`.
+- `--output-path` selects the HDFS Parquet destination. The current production dataset remains at `hdfs://namenode:9000/flight-delay/processed/flights_partitioned/`; the ETL default now targets the separate migration path `hdfs://namenode:9000/flight-delay/processed/flights_partitioned_source_id_v1/` because it adds `source_record_id`. Do not run the rebuild until the migration and destination are separately approved.
 - `--app-name` sets the Spark application name and defaults to `FlightDelayETL`.
 - The staging Parquet output was validated, promoted to production, and registered as external `curated_flights` with 162 partitions on 2026-11-23. The historical staging command below is an execution record, not a command to rerun. See the [production promotion and Hive plan](docs/phase3-production-promotion-hive-plan.md).
 

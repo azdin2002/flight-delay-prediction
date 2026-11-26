@@ -35,7 +35,13 @@ NUMERIC_FEATURE_COLUMNS = (
 FEATURES_COLUMN = "features"
 NUMERIC_FEATURES_COLUMN = "numeric_features"
 SCALED_NUMERIC_FEATURES_COLUMN = "scaled_numeric_features"
-INFERENCE_CONTEXT_COLUMNS = ("flight_date", "scheduled_departure")
+INFERENCE_CONTEXT_COLUMNS = (
+    "flight_date",
+    "scheduled_departure",
+    "flight_number",
+    "tail_number",
+    "source_record_id",
+)
 
 
 def prepare_ml_training_data(curated: DataFrame) -> DataFrame:
@@ -51,12 +57,13 @@ def prepare_ml_inference_data(curated: DataFrame) -> DataFrame:
     use the ETL's predictor-validity indicator and preserve only schedule
     context needed in the output.
     """
-    required = {"is_valid_ml_predictors", *INFERENCE_CONTEXT_COLUMNS}
+    required = {"is_valid_ml_predictors", "flight_date", "scheduled_departure"}
     missing = sorted(required.difference(curated.columns))
     if missing:
         raise ValueError(f"curated data is missing inference columns: {missing}")
+    context = [column for column in INFERENCE_CONTEXT_COLUMNS if column in curated.columns]
     return curated.filter(F.col("is_valid_ml_predictors")).select(
-        *ML_FEATURE_COLUMNS, *INFERENCE_CONTEXT_COLUMNS
+        *ML_FEATURE_COLUMNS, *context
     )
 
 

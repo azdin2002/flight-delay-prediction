@@ -7,19 +7,23 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 from pyspark.ml import Pipeline
-from pyspark.ml.classification import LogisticRegression
+from pyspark.ml.classification import DecisionTreeClassifier, LogisticRegression
 from pyspark.ml.feature import OneHotEncoder, StringIndexer, VectorAssembler
 from pyspark.ml import PipelineModel
 from pyspark.sql import SparkSession
 
 from jobs.ml.model_utils import (
+    balanced_class_weights,
     load_pipeline_model,
     save_pipeline_hdfs,
     save_pipeline_local,
     write_predictions_hdfs,
+    with_class_weights,
 )
 from jobs.ml.feature_pipeline import build_feature_pipeline
-from jobs.ml.persist_model import persist_selected_pipeline
+from jobs.ml.persist_model import persist_selected_pipeline, validate_fitted_model
+from jobs.ml.model_manifest import build_manifest
+from test_ml_model_manifest import _normalize
 
 
 class MLPersistenceTests(unittest.TestCase):
@@ -110,6 +114,37 @@ class MLPersistenceTests(unittest.TestCase):
 
         self.assertEqual(before, after)
 
+    def test_selected_tree_pipeline_matches_manifest_contract(self):
+        source = self.spark.createDataFrame(
+            [
+                ("AA", "JFK", "LAX", 6, 1, 1, 8, 30, 2475, 0.0),
+                ("AA", "JFK", "LAX", 6, 2, 2, 9, 0, 2475, 0.0),
+                ("WN", "SFO", "SEA", 7, 3, 3, 10, 15, 679, 1.0),
+                ("WN", "SFO", "SEA", 7, 4, 4, 11, 30, 679, 1.0),
+            ],
+            "airline string, origin_airport string, destination_airport string, "
+            "month int, day int, day_of_week int, scheduled_hour int, "
+            "scheduled_minute int, distance int, is_delayed double",
+        )
+        prepared = with_class_weights(source, balanced_class_weights({0: 2, 1: 2}))
+        preprocessing = build_feature_pipeline().fit(prepared)
+        transformed = preprocessing.transform(prepared)
+        tree = DecisionTreeClassifier(
+            featuresCol="features",
+            labelCol="is_delayed",
+            maxDepth=6,
+            maxBins=32,
+            minInstancesPerNode=100,
+            seed=20261124,
+            weightCol="class_weight",
+        ).fit(transformed)
+        full_model = PipelineModel(stages=[*preprocessing.stages, tree])
+        manifest = build_manifest(_normalize())
+        manifest["features"]["assembled_vector_size"] = int(
+            transformed.select("features").first()["features"].size
+        )
+        validate_fitted_model(full_model, manifest)
+
     def test_hdfs_model_write_fails_closed_without_authorization(self):
         writer = Mock()
         model = Mock()
@@ -158,7 +193,9 @@ class MLPersistenceTests(unittest.TestCase):
     def test_hdfs_model_persistence_entrypoint_requires_approval_before_reading_report(self):
         with self.assertRaisesRegex(PermissionError, "explicit approval"):
             persist_selected_pipeline(
-                "/does/not/exist.json",
+                "/does/not/exist-training.json",
+                "/does/not/exist-reconstructed.json",
+                "/does/not/exist-model",
                 "hdfs://namenode:9000/flight-delay/models/v1",
             )
 

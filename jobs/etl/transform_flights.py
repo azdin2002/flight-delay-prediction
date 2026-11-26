@@ -10,16 +10,19 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from pyspark import StorageLevel
-from pyspark.sql import DataFrame, SparkSession, functions as F
+from pyspark.sql import DataFrame, SparkSession, Window, functions as F
 
 
 SOURCE_TABLE = "flight_delay.flights"
 EXPECTED_SOURCE_COUNT = 5_819_079
 DEFAULT_APP_NAME = "FlightDelayETL"
 OUTPUT_PATH = (
-    "hdfs://namenode:9000/flight-delay/processed/flights_partitioned/"
+    "hdfs://namenode:9000/flight-delay/processed/flights_partitioned_source_id_v1/"
 )
 PARTITION_COLUMNS = ("airline", "month")
+SOURCE_PATH_COLUMN = "_source_file_path"
+SOURCE_RECORD_ID_COLUMN = "source_record_id"
+SOURCE_RECORD_ID_VERSION = "srcv1"
 # The previous write used two concurrent 768 MiB executors and 32 large
 # keyed partitions. Keep a single executor active and split the write shuffle
 # more finely to cap per-task and aggregate worker memory use.
@@ -265,7 +268,86 @@ def verify_remote_source(spark: SparkSession) -> DataFrame:
 
     source = spark.table(SOURCE_TABLE)
     validate_source_schema(source)
-    return source
+    return source.withColumn(SOURCE_PATH_COLUMN, F.input_file_name())
+
+
+def add_source_record_id(source: DataFrame) -> DataFrame:
+    """Add a stable file/content identity while retaining exact duplicate rows.
+
+    The raw CSV has no record key and the Hive view does not expose byte
+    offsets. The source URI and canonical full-row JSON define an equivalence
+    class; row_number gives every repeated identical row a distinct ordinal.
+    For an unchanged file at the same URI, this reproduces the same ID set.
+    Physical copies of an exactly duplicated row are indistinguishable, so
+    their ordinal-to-copy assignment is intentionally not claimed as stable.
+    """
+    if SOURCE_RECORD_ID_COLUMN in source.columns:
+        raise ValueError(f"source already contains {SOURCE_RECORD_ID_COLUMN}")
+    required = {name for name, _ in EXPECTED_SOURCE_SCHEMA} | {SOURCE_PATH_COLUMN}
+    missing = sorted(required.difference(source.columns))
+    if missing:
+        raise ValueError(f"source is missing identity inputs: {missing}")
+
+    canonical_row = F.to_json(
+        F.struct(*[F.col(name) for name, _ in EXPECTED_SOURCE_SCHEMA]),
+        options={"ignoreNullFields": "false"},
+    )
+    fingerprint = F.sha2(
+        F.concat(
+            F.col(SOURCE_PATH_COLUMN),
+            F.lit("\u001f"),
+            canonical_row,
+        ),
+        256,
+    )
+    staged = source.withColumn("_source_record_fingerprint", fingerprint)
+    duplicate_window = Window.partitionBy(
+        SOURCE_PATH_COLUMN, "_source_record_fingerprint"
+    ).orderBy(F.col("_source_record_fingerprint"))
+    staged = staged.withColumn(
+        "_source_record_ordinal", F.row_number().over(duplicate_window)
+    ).withColumn(
+        SOURCE_RECORD_ID_COLUMN,
+        F.when(
+            F.col(SOURCE_PATH_COLUMN).isNotNull()
+            & (F.length(F.trim(F.col(SOURCE_PATH_COLUMN))) > 0),
+            F.concat_ws(
+                ":",
+                F.lit(SOURCE_RECORD_ID_VERSION),
+                F.col("_source_record_fingerprint"),
+                F.col("_source_record_ordinal").cast("string"),
+            ),
+        ).otherwise(F.lit(None).cast("string")),
+    )
+    return staged.drop(
+        SOURCE_PATH_COLUMN,
+        "_source_record_fingerprint",
+        "_source_record_ordinal",
+    )
+
+
+def validate_source_record_ids(curated: DataFrame) -> dict[str, int]:
+    """Require every curated source ID to be non-null and unique."""
+    if SOURCE_RECORD_ID_COLUMN not in curated.columns:
+        raise ValueError(f"curated data is missing {SOURCE_RECORD_ID_COLUMN}")
+    row = curated.agg(
+        F.count(F.lit(1)).cast("long").alias("rows"),
+        F.count(SOURCE_RECORD_ID_COLUMN).cast("long").alias("non_null_ids"),
+        F.countDistinct(SOURCE_RECORD_ID_COLUMN).cast("long").alias("distinct_ids"),
+    ).first()
+    result = {
+        "rows": int(row["rows"]),
+        "non_null_ids": int(row["non_null_ids"]),
+        "distinct_ids": int(row["distinct_ids"]),
+    }
+    result["null_ids"] = result["rows"] - result["non_null_ids"]
+    result["duplicate_excess_ids"] = result["non_null_ids"] - result["distinct_ids"]
+    if result["null_ids"] or result["duplicate_excess_ids"]:
+        raise RuntimeError(
+            "source_record_id integrity check failed: "
+            f"null={result['null_ids']}, duplicate_excess={result['duplicate_excess_ids']}"
+        )
+    return result
 
 
 def _valid_hhmm(column: F.Column) -> F.Column:
@@ -329,7 +411,7 @@ def transform_flights(source: DataFrame) -> DataFrame:
     No rows are filtered. Null numeric values from TRY_CAST in the Hive view
     remain null and are surfaced by quality indicators and metrics.
     """
-    normalized = source
+    normalized = add_source_record_id(source)
     for name in NORMALIZED_STRING_COLUMNS:
         value = F.trim(F.col(name))
         normalized = normalized.withColumn(
@@ -494,8 +576,12 @@ def count_exact_duplicate_excess_rows(source: DataFrame) -> int:
 def collect_quality_metrics(
     source: DataFrame, curated: DataFrame
 ) -> dict[str, Any]:
+    if SOURCE_RECORD_ID_COLUMN not in curated.columns:
+        raise ValueError(f"curated data is missing {SOURCE_RECORD_ID_COLUMN}")
     expressions: list[F.Column] = [
         F.count(F.lit(1)).cast("long").alias("output_row_count"),
+        F.count(SOURCE_RECORD_ID_COLUMN).cast("long").alias("non_null_source_record_ids"),
+        F.countDistinct(SOURCE_RECORD_ID_COLUMN).cast("long").alias("distinct_source_record_ids"),
         _count_where(~F.col("is_valid_flight_date"), "invalid_date_count"),
         _count_where(
             ~F.col("is_valid_scheduled_time"), "invalid_scheduled_time_count"
@@ -525,6 +611,18 @@ def collect_quality_metrics(
         )
 
     row = curated.agg(*expressions).first().asDict()
+    row["null_source_record_ids"] = (
+        row["output_row_count"] - row["non_null_source_record_ids"]
+    )
+    row["duplicate_excess_source_record_ids"] = (
+        row["non_null_source_record_ids"] - row["distinct_source_record_ids"]
+    )
+    if row["null_source_record_ids"] or row["duplicate_excess_source_record_ids"]:
+        raise RuntimeError(
+            "source_record_id integrity check failed: "
+            f"null={row['null_source_record_ids']}, "
+            f"duplicate_excess={row['duplicate_excess_source_record_ids']}"
+        )
     null_expressions = [
         _count_where(F.col(name).isNull(), f"null_{name}_count")
         for name in NUMERIC_SOURCE_COLUMNS
@@ -711,6 +809,17 @@ def main() -> None:
 
         curated = transform_flights(source)
         metrics = collect_quality_metrics(source, curated)
+        identity_metrics = {
+            "rows": metrics["output_row_count"],
+            "non_null_ids": metrics["non_null_source_record_ids"],
+            "distinct_ids": metrics["distinct_source_record_ids"],
+        }
+        print(
+            "Source record identity: "
+            f"rows={identity_metrics['rows']:,}, non_null={identity_metrics['non_null_ids']:,}, "
+            f"distinct={identity_metrics['distinct_ids']:,} [PASS]",
+            flush=True,
+        )
         report_quality_metrics(source_row_count, metrics)
 
         if metrics["output_row_count"] != source_row_count:

@@ -1,5 +1,6 @@
 """Unit tests for the Flight Delay transformation rules."""
 
+import csv
 import io
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -24,6 +25,10 @@ from jobs.etl.transform_flights import (
     ML_FEATURE_COLUMNS,
     ML_LABEL_COLUMN,
     OUTPUT_PATH,
+    SOURCE_PATH_COLUMN,
+    SOURCE_RECORD_ID_COLUMN,
+    add_source_record_id,
+    collect_quality_metrics,
     collect_shuffle_partition_metrics,
     count_exact_duplicate_excess_rows,
     is_write_authorized,
@@ -32,6 +37,7 @@ from jobs.etl.transform_flights import (
     select_ml_training_data,
     transform_flights,
     validate_source_count,
+    validate_source_record_ids,
     validate_source_schema,
     write_curated_data,
 )
@@ -47,10 +53,15 @@ SOURCE_SCHEMA = StructType(
         )
         for name, data_type in EXPECTED_SOURCE_SCHEMA
     ]
+    + [StructField("_source_file_path", StringType(), nullable=True)]
 )
 
 
 def flight(**overrides):
+    source_path = overrides.pop(
+        SOURCE_PATH_COLUMN,
+        "file:///synthetic/flights/part-00000.csv",
+    )
     row = {
         "year": 2015,
         "month": 6,
@@ -85,12 +96,13 @@ def flight(**overrides):
         "weather_delay": None,
     }
     row.update(overrides)
-    return tuple(row[name] for name, _ in EXPECTED_SOURCE_SCHEMA)
+    return tuple(row[name] for name, _ in EXPECTED_SOURCE_SCHEMA) + (source_path,)
 
 
 class TransformFlightsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.spark_scratch = TemporaryDirectory(prefix="flight-delay-transform-spark-")
         cls.spark = (
             SparkSession.builder
             .master("local[2]")
@@ -98,8 +110,9 @@ class TransformFlightsTests(unittest.TestCase):
             .config("spark.ui.enabled", "false")
             .config(
                 "spark.sql.warehouse.dir",
-                "file:/tmp/flight-delay-unit-test-warehouse",
+                (Path(cls.spark_scratch.name) / "warehouse").as_uri(),
             )
+            .config("spark.local.dir", cls.spark_scratch.name)
             .getOrCreate()
         )
         cls.spark.sparkContext.setLogLevel("ERROR")
@@ -107,6 +120,7 @@ class TransformFlightsTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.spark.stop()
+        cls.spark_scratch.cleanup()
 
     def transform(self, *rows):
         source = self.spark.createDataFrame(list(rows), schema=SOURCE_SCHEMA)
@@ -144,6 +158,7 @@ class TransformFlightsTests(unittest.TestCase):
             flight(diverted=None, arrival_delay=16),
             flight(diverted=2, arrival_delay=16),
         ).collect()
+        rows.sort(key=lambda row: "diverted" in row.invalid_numeric_fields)
 
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(row.is_delay_rate_eligible for row in rows))
@@ -342,7 +357,7 @@ class TransformFlightsTests(unittest.TestCase):
         writer_call.assert_called_once()
         self.assertEqual(
             writer_call.call_args.args[0].columns[: len(source.columns)],
-            source.columns,
+            [name for name, _ in EXPECTED_SOURCE_SCHEMA] + ["source_record_id"],
         )
         self.assertEqual(writer_call.call_args.kwargs["output_path"], stage_path)
         self.assertEqual(writer_call.call_args.kwargs["shuffle_partitions"], 7)
@@ -445,11 +460,11 @@ class TransformFlightsTests(unittest.TestCase):
                 )
         target_check.assert_called_once_with(curated.sparkSession, stage_path)
 
-    def test_default_output_path_and_app_name_are_unchanged(self):
+    def test_default_output_path_targets_source_id_migration_and_app_name_is_stable(self):
         args = parse_arguments(["--dry-run"])
         self.assertEqual(
             OUTPUT_PATH,
-            "hdfs://namenode:9000/flight-delay/processed/flights_partitioned/",
+            "hdfs://namenode:9000/flight-delay/processed/flights_partitioned_source_id_v1/",
         )
         self.assertEqual(args.output_path, OUTPUT_PATH)
         self.assertEqual(DEFAULT_APP_NAME, "FlightDelayETL")
@@ -664,7 +679,8 @@ class TransformFlightsTests(unittest.TestCase):
     def test_transform_output_columns_and_types_remain_stable(self):
         source = self.spark.createDataFrame([flight()], schema=SOURCE_SCHEMA)
         curated = transform_flights(source)
-        source_columns = list(source.columns)
+        source_columns = [name for name, _ in EXPECTED_SOURCE_SCHEMA]
+        projected_columns = source_columns + ["source_record_id"]
         appended_columns = [
             "invalid_numeric_fields",
             "invalid_numeric_field_count",
@@ -681,13 +697,15 @@ class TransformFlightsTests(unittest.TestCase):
             "is_ml_eligible",
         ]
 
-        self.assertEqual(curated.columns, source_columns + appended_columns)
+        self.assertEqual(curated.columns, projected_columns + appended_columns)
         for field_name in source_columns:
             self.assertEqual(
                 curated.schema[field_name].dataType,
                 source.schema[field_name].dataType,
             )
         self.assertIsInstance(curated.schema["flight_date"].dataType, DateType)
+        self.assertIsInstance(curated.schema[SOURCE_RECORD_ID_COLUMN].dataType, StringType)
+        self.assertNotIn(SOURCE_PATH_COLUMN, curated.columns)
         for field_name in (
             "is_valid_flight_date",
             "is_valid_scheduled_time",
@@ -705,6 +723,143 @@ class TransformFlightsTests(unittest.TestCase):
             "invalid_numeric_field_count",
         ):
             self.assertIsInstance(curated.schema[field_name].dataType, IntegerType)
+
+    def test_source_record_ids_are_reproducible_and_preserve_exact_duplicates(self):
+        duplicate = flight()
+        second_file = flight(
+            _source_file_path=(
+                "file:///synthetic/flights/part-00001.csv"
+            )
+        )
+        first = self.spark.createDataFrame(
+            [duplicate, duplicate, second_file], schema=SOURCE_SCHEMA
+        )
+        reordered = self.spark.createDataFrame(
+            [second_file, duplicate, duplicate], schema=SOURCE_SCHEMA
+        )
+
+        first_ids = sorted(
+            row[SOURCE_RECORD_ID_COLUMN]
+            for row in add_source_record_id(first)
+            .select(SOURCE_RECORD_ID_COLUMN)
+            .collect()
+        )
+        replayed_ids = sorted(
+            row[SOURCE_RECORD_ID_COLUMN]
+            for row in add_source_record_id(reordered)
+            .select(SOURCE_RECORD_ID_COLUMN)
+            .collect()
+        )
+
+        self.assertEqual(first_ids, replayed_ids)
+        self.assertEqual(len(first_ids), 3)
+        self.assertEqual(len(set(first_ids)), 3)
+        metrics = validate_source_record_ids(transform_flights(first))
+        self.assertEqual(metrics["duplicate_excess_ids"], 0)
+
+        fresh_session = self.spark.newSession()
+        fresh_ids = sorted(
+            row[SOURCE_RECORD_ID_COLUMN]
+            for row in add_source_record_id(
+                fresh_session.createDataFrame(
+                    [duplicate, duplicate, second_file], schema=SOURCE_SCHEMA
+                )
+            )
+            .select(SOURCE_RECORD_ID_COLUMN)
+            .collect()
+        )
+        self.assertEqual(first_ids, fresh_ids)
+
+    def test_typed_row_serialization_handles_special_strings_and_numeric_values(self):
+        rows = [
+            flight(airline=" A\u001f雪 ", flight_number=124),
+            flight(airline="A", flight_number=124),
+            flight(airline="", flight_number=125),
+        ]
+        source = self.spark.createDataFrame(rows, schema=SOURCE_SCHEMA)
+        ids = [
+            row[SOURCE_RECORD_ID_COLUMN]
+            for row in add_source_record_id(source).select(SOURCE_RECORD_ID_COLUMN).collect()
+        ]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_source_record_id_validation_rejects_null_and_duplicate_ids(self):
+        from pyspark.sql.types import StructField, StructType
+
+        schema = StructType([StructField(SOURCE_RECORD_ID_COLUMN, StringType(), True)])
+        with self.assertRaisesRegex(RuntimeError, "null=1"):
+            validate_source_record_ids(self.spark.createDataFrame([(None,)], schema))
+        with self.assertRaisesRegex(RuntimeError, "duplicate_excess=1"):
+            validate_source_record_ids(
+                self.spark.createDataFrame([("same",), ("same",)], schema)
+            )
+
+    def test_quality_metrics_enforce_source_id_integrity_in_the_etl_pass(self):
+        source = self.spark.createDataFrame(
+            [flight(flight_number=123), flight(flight_number=124)],
+            schema=SOURCE_SCHEMA,
+        )
+        curated = transform_flights(source)
+
+        metrics = collect_quality_metrics(source, curated)
+
+        self.assertEqual(metrics["output_row_count"], 2)
+        self.assertEqual(metrics["non_null_source_record_ids"], 2)
+        self.assertEqual(metrics["distinct_source_record_ids"], 2)
+        self.assertEqual(metrics["duplicate_excess_source_record_ids"], 0)
+
+        duplicated = curated.withColumn(SOURCE_RECORD_ID_COLUMN, F.lit("duplicate"))
+        with self.assertRaisesRegex(RuntimeError, "duplicate_excess=1"):
+            collect_quality_metrics(source, duplicated)
+
+    def test_missing_source_file_provenance_produces_identity_validation_failure(self):
+        for missing_path in (None, ""):
+            with self.subTest(source_path=missing_path):
+                curated = transform_flights(
+                    self.spark.createDataFrame(
+                        [flight(_source_file_path=missing_path)],
+                        schema=SOURCE_SCHEMA,
+                    )
+                )
+                with self.assertRaisesRegex(RuntimeError, "null=1"):
+                    validate_source_record_ids(curated)
+
+    def test_source_record_id_requires_source_file_provenance(self):
+        source_without_path = self.spark.createDataFrame(
+            [tuple(row[: len(EXPECTED_SOURCE_SCHEMA)]) for row in [flight()]],
+            schema=StructType(SOURCE_SCHEMA.fields[:-1]),
+        )
+        with self.assertRaisesRegex(ValueError, "_source_file_path"):
+            add_source_record_id(source_without_path)
+
+    def test_local_csv_input_file_name_provides_identity_provenance(self):
+        with TemporaryDirectory(prefix="flight-delay-source-csv-") as temp_dir:
+            csv_path = Path(temp_dir) / "flights.csv"
+            with csv_path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow([name for name, _ in EXPECTED_SOURCE_SCHEMA])
+                writer.writerow(flight()[:-1])
+                writer.writerow(flight()[:-1])
+
+            raw_schema = StructType(SOURCE_SCHEMA.fields[:-1])
+            source = (
+                self.spark.read.option("header", "true")
+                .schema(raw_schema)
+                .csv(csv_path.as_uri())
+                .withColumn(SOURCE_PATH_COLUMN, F.input_file_name())
+            )
+            curated = transform_flights(source)
+            identity = validate_source_record_ids(curated)
+
+            self.assertEqual(identity["rows"], 2)
+            self.assertEqual(identity["distinct_ids"], 2)
+            self.assertEqual(curated.count(), 2)
+            self.assertTrue(
+                all(
+                    row[SOURCE_RECORD_ID_COLUMN].startswith("srcv1:")
+                    for row in curated.select(SOURCE_RECORD_ID_COLUMN).collect()
+                )
+            )
 
     def test_existing_output_target_is_refused_without_overwrite(self):
         curated = self.transform(flight())
@@ -752,6 +907,12 @@ class TransformFlightsTests(unittest.TestCase):
             self.assertIn("airline", read_back.columns)
             self.assertIn("month", read_back.columns)
             self.assertEqual(read_back.count(), 2)
+            self.assertEqual(
+                read_back.schema[SOURCE_RECORD_ID_COLUMN].dataType.simpleString(),
+                "string",
+            )
+            read_back_metrics = validate_source_record_ids(read_back)
+            self.assertEqual(read_back_metrics["duplicate_excess_ids"], 0)
 
 
 if __name__ == "__main__":
