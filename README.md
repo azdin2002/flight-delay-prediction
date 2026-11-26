@@ -5,7 +5,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
 **Master 2 – DevOps & Cloud Computing** · Module: Architecture Big Data · Project 13
 **Dataset:** [2015 Flight Delays and Cancellations](https://www.kaggle.com/datasets/usdot/flight-delays) (Kaggle, US DOT)
 
-> **Status:** Infrastructure, HDFS ingestion, Hive raw tables and clean views, Spark–Hive interoperability, and the curated Parquet write with external Hive registration are completed and tested. Analytics, machine learning, orchestration and dashboard implementation remain in progress. A component is marked as done only after it has been tested (see [Project status](#project-status)). The quick start below is the target procedure and is validated at the end of the project.
+> **Status:** Historical project records document the curated Parquet production dataset and five KPI datasets registered as Hive external tables. In this session Docker restarted successfully, but the Compose stack did not reach HDFS/Hive/Spark verification: the NameNode cannot access `/data/namenode`, and Spark master cannot bind host port 7077. Treat the data results below as documented historical values, not live validation. The main branch contains a Spark MLlib pipeline; no model has been persisted. Airflow orchestration and the Superset dashboard have not been started.
 
 ---
 
@@ -359,9 +359,9 @@ Updated only after a component has been tested.
 | Hive clean views | Completed |
 | Spark infrastructure | Completed |
 | Spark–Hive interoperability | Completed |
-| Spark ETL and partitioned storage | Production Parquet validated; external Hive table and 162 partitions registered |
-| Spark SQL joins and KPIs | Five KPI datasets passed read-only Spark/Hive validation; persistent outputs and Hive registration remain pending |
-| Spark MLlib | Not started |
+| Spark ETL and partitioned storage | Production Parquet and 162 registered partitions are documented from the 2026-11-23 validation; live HDFS state was unavailable in this session |
+| Spark SQL joins and KPIs | Five KPI datasets and Hive registrations are documented from 2026-11-24; live catalog and row counts were unavailable in this session |
+| Spark MLlib | Pipeline implementation is present on `main`; no model has been persisted |
 | Airflow orchestration | Not started |
 | Superset dashboard | Not started |
 | Final integration testing | Not started |
