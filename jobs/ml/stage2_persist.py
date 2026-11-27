@@ -383,6 +383,8 @@ def write_tables(report_path: str, eval_json: str, run_id: str, write: bool) -> 
         aggregate = {name: 0.0 for name in (*CATEGORICAL_FEATURE_COLUMNS, *NUMERIC_FEATURE_COLUMNS)}
         for name, value in zip(names, values):
             original = name.split("=", 1)[0] if "=" in name else name
+            if original.endswith("__index"):
+                original = original[:-len("__index")]
             if original in aggregate:
                 aggregate[original] += float(value)
         importance = [{"feature": key, "importance": aggregate[key], "aggregation": "sum(one-hot importances)"}
