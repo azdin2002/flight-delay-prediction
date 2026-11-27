@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,7 +96,9 @@ def _keyed_split(curated, name: str):
         F.col("is_ml_eligible") & F.col("flight_date").between(
             F.lit(start).cast("date"), F.lit(end).cast("date")
         )
-    ).select(*KEYS, ML_LABEL_COLUMN, *CATEGORICAL_FEATURE_COLUMNS, *NUMERIC_FEATURE_COLUMNS)
+    ).select(*dict.fromkeys([
+        *KEYS, ML_LABEL_COLUMN, *CATEGORICAL_FEATURE_COLUMNS, *NUMERIC_FEATURE_COLUMNS,
+    ]))
 
 
 def _summary_memory(spark):
@@ -192,6 +193,9 @@ def train_write(report_path: str, run_id: str, write: bool) -> dict:
     if not write:
         raise PermissionError("model write requires the explicit --write flag")
     run_id = _safe_run_id(run_id)
+    git_commit = os.environ.get("STAGE2_GIT_COMMIT", "").strip()
+    if len(git_commit) != 40 or any(character not in "0123456789abcdef" for character in git_commit):
+        raise ValueError("STAGE2_GIT_COMMIT must be the 40-character committed source revision")
     spec = reconstruction_spec(report_path)
     destination = f"{MODEL_ROOT}/{run_id}"
     spark = _spark("FlightDelayStage2TrainPersist")
@@ -201,8 +205,7 @@ def train_write(report_path: str, run_id: str, write: bool) -> dict:
         save_pipeline_hdfs(model, spark, destination, write_authorized=True)
         manifest = {
             "run_id": run_id,
-            "git_commit": subprocess.run(["git", "rev-parse", "HEAD"], check=True,
-                                         capture_output=True, text=True).stdout.strip(),
+            "git_commit": git_commit,
             "spark_version": spark.version,
             "feature_columns": [*CATEGORICAL_FEATURE_COLUMNS, *NUMERIC_FEATURE_COLUMNS],
             "label_definition": "is_delayed = 1 when arrival_delay > 15 minutes; eligible rows only",
