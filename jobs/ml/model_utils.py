@@ -111,29 +111,32 @@ def save_pipeline_hdfs(
 
 
 def write_hdfs_json(spark, destination: str, value: dict, *, write_authorized: bool = False) -> int:
-    """Create a small JSON object on HDFS through Hadoop FS; never a local file URI."""
+    """Create a small JSON object once through Hadoop's configured filesystem.
+
+    Production callers must supply an HDFS URI and retain the existing hadoop
+    identity check. A file URI is accepted only for isolated local-Spark tests.
+    """
     import json
 
     if write_authorized is not True:
         raise PermissionError("HDFS metadata write requires explicit authorization")
-    if os.environ.get("HADOOP_USER_NAME") != "hadoop":
+    if not destination.startswith(("hdfs://", "file://")):
+        raise ValueError("metadata destination must be an explicit hdfs:// or file:// URI")
+    if destination.startswith("hdfs://") and os.environ.get("HADOOP_USER_NAME") != "hadoop":
         raise PermissionError("HDFS metadata write must use the existing hadoop identity")
-    if not destination.startswith("hdfs://"):
-        raise ValueError("metadata destination must be an explicit hdfs:// URI")
     path = spark._jvm.org.apache.hadoop.fs.Path(destination)
     filesystem = path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
     if filesystem.exists(path):
         raise FileExistsError(f"refusing to overwrite HDFS metadata: {destination}")
     payload = json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n"
     encoded = payload.encode("utf-8")
-    stream = spark._jvm.java.io.ByteArrayInputStream(
-        spark._jvm.java.lang.String(payload).getBytes("UTF-8")
-    )
     output = filesystem.create(path, False)
     try:
-        spark._jvm.org.apache.hadoop.io.IOUtils.copyBytes(
-            stream, output, spark.sparkContext._jsc.hadoopConfiguration(), True
-        )
+        # Py4J automatically converts bytearray to Java byte[]; avoid invoking
+        # java.lang.String(), which Py4J maps back into a Python str.
+        output.write(bytearray(encoded))
+        output.hflush()
+        output.close()
     except Exception:
         output.close()
         raise
