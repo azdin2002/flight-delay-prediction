@@ -74,7 +74,9 @@ def _spark(app: str) -> SparkSession:
             .config("spark.cores.max", "1")
             .config("spark.executorEnv.HADOOP_USER_NAME", "hadoop")
             .config("spark.sql.catalogImplementation", "in-memory")
-            .config("spark.sql.warehouse.dir", warehouse)
+            # The default filesystem is HDFS. Make this driver-only temporary
+            # warehouse explicitly local so Spark cannot create an HDFS path.
+            .config("spark.sql.warehouse.dir", f"file:{warehouse}")
             .config("spark.sql.shuffle.partitions", "16")
             .config("spark.local.dir", f"/tmp/flight-delay-stage2-local-{os.getpid()}")
             .getOrCreate())
@@ -131,8 +133,10 @@ def smoke(run_id: str, write: bool) -> dict:
         if before != after or len(after) != 1000:
             raise RuntimeError("smoke round-trip predictions differ")
         size = hdfs_path_size(spark, destination)
-        subprocess.run(["hdfs", "dfs", "-rm", "-r", destination], check=True,
-                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        path = spark._jvm.org.apache.hadoop.fs.Path(destination)
+        filesystem = path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+        if not filesystem.delete(path, True):
+            raise RuntimeError(f"could not delete validated smoke path: {destination}")
         if hdfs_path_exists(spark, destination):
             raise RuntimeError("validated smoke path still exists after exact-path removal")
         return {"run_id": run_id, "rows": 1000, "predictions_match": True,
