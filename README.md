@@ -5,7 +5,7 @@ End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores 
 **Master 2 – DevOps & Cloud Computing** · Module: Architecture Big Data · Project 13
 **Dataset:** [2015 Flight Delays and Cancellations](https://www.kaggle.com/datasets/usdot/flight-delays) (Kaggle, US DOT)
 
-> **Status:** Historical project records document the curated Parquet production dataset and five KPI datasets registered as Hive external tables. In this session Docker restarted successfully, but the Compose stack did not reach HDFS/Hive/Spark verification: the NameNode cannot access `/data/namenode`, and Spark master cannot bind host port 7077. Treat the data results below as documented historical values, not live validation. The main branch contains a Spark MLlib pipeline; no model has been persisted. Airflow orchestration and the Superset dashboard have not been started.
+> **Status:** Live verification on 2026-11-26 confirmed the native Ubuntu Docker stack, the curated HDFS dataset, Hive catalog and five KPI tables. HDFS had one live DataNode, 575 files and 369 blocks, with no missing or corrupt blocks. Replication was corrected to 1; Spark master and worker are alive. The MLlib pipeline is implemented, but the model has not yet been persisted. Airflow orchestration and the Superset dashboard have not been started.
 
 ---
 

@@ -96,10 +96,8 @@ class TransformFlightsTests(unittest.TestCase):
             .master("local[2]")
             .appName("TransformFlightsUnitTests")
             .config("spark.ui.enabled", "false")
-            .config(
-                "spark.sql.warehouse.dir",
-                "file:/tmp/flight-delay-unit-test-warehouse",
-            )
+            .config("spark.sql.catalogImplementation", "in-memory")
+            .config("spark.sql.warehouse.dir", "file:/tmp/flight-delay-unit-test-warehouse")
             .getOrCreate()
         )
         cls.spark.sparkContext.setLogLevel("ERROR")
