@@ -17,6 +17,8 @@ class AnalyticsTests(unittest.TestCase):
         cls.spark = (SparkSession.builder.master("local[2]")
                      .appName("FlightDelayAnalyticsTests")
                      .config("spark.ui.enabled", "false")
+                     .config("spark.sql.catalogImplementation", "in-memory")
+                     .config("spark.sql.warehouse.dir", "file:/tmp/flight-delay-unit-test-warehouse")
                      .config("spark.sql.shuffle.partitions", "2")
                      .getOrCreate())
         cls.spark.sparkContext.setLogLevel("ERROR")

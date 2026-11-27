@@ -2,6 +2,7 @@
 
 import unittest
 import os
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
@@ -16,6 +17,7 @@ from jobs.ml.model_utils import (
     load_pipeline_model,
     save_pipeline_hdfs,
     save_pipeline_local,
+    write_hdfs_json,
     write_predictions_hdfs,
 )
 from jobs.ml.feature_pipeline import build_feature_pipeline
@@ -29,6 +31,8 @@ class MLPersistenceTests(unittest.TestCase):
             SparkSession.builder.master("local[2]")
             .appName("MLPersistenceUnitTests")
             .config("spark.ui.enabled", "false")
+            .config("spark.sql.catalogImplementation", "in-memory")
+            .config("spark.sql.warehouse.dir", "file:/tmp/flight-delay-unit-test-warehouse")
             .config("spark.sql.shuffle.partitions", "2")
             .getOrCreate()
         )
@@ -154,6 +158,21 @@ class MLPersistenceTests(unittest.TestCase):
                 "hdfs://namenode:9000/flight-delay/predictions/v1",
             )
         predictions.write.assert_not_called()
+
+    def test_manifest_json_round_trips_through_local_hadoop_filesystem(self):
+        """Exercise the JVM FileSystem write path without an HDFS cluster."""
+        payload = {"run_id": "local-test", "threshold": 0.45, "features": ["airline"]}
+        with TemporaryDirectory(prefix="flight-delay-manifest-") as directory:
+            destination = (Path(directory) / "manifest.json").as_uri()
+            written = write_hdfs_json(
+                self.spark, destination, payload, write_authorized=True
+            )
+            contents = "\n".join(
+                row["value"] for row in self.spark.read.text(destination).collect()
+            )
+
+        self.assertEqual(written, len((json.dumps(payload, sort_keys=True, indent=2) + "\n").encode("utf-8")))
+        self.assertEqual(json.loads(contents), payload)
 
     def test_hdfs_model_persistence_entrypoint_requires_approval_before_reading_report(self):
         with self.assertRaisesRegex(PermissionError, "explicit approval"):

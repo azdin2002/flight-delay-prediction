@@ -1,0 +1,1041 @@
+{
+  "baseline_validation": {
+    "accuracy": 0.8785510739859327,
+    "confusion_matrix": {
+      "fn": 114773,
+      "fp": 0,
+      "tn": 830258,
+      "tp": 0
+    },
+    "f1": 0.0,
+    "pr_auc": 0.12144892601406726,
+    "precision": 0.0,
+    "recall": 0.0,
+    "roc_auc": 0.5,
+    "rows": 945031,
+    "threshold": 0.5
+  },
+  "candidates": [
+    {
+      "class_weighted": false,
+      "name": "logistic_unweighted_r0_01",
+      "parameters": {
+        "aggregationDepth": 2,
+        "elasticNetParam": 0.0,
+        "featuresCol": "features",
+        "labelCol": "is_delayed",
+        "maxBlockSizeInMB": 8.0,
+        "maxIter": 20,
+        "regParam": 0.01,
+        "standardization": false,
+        "tol": 0.0001
+      },
+      "threshold_grid": [
+        {
+          "accuracy": 0.19436822707403248,
+          "confusion_matrix": {
+            "fn": 5025,
+            "fp": 756322,
+            "tn": 73936,
+            "tp": 109748
+          },
+          "f1": 0.2237830111444951,
+          "precision": 0.12671954922812242,
+          "recall": 0.9562179258187902,
+          "rows": 945031,
+          "threshold": 0.15
+        },
+        {
+          "accuracy": 0.6061600095658237,
+          "confusion_matrix": {
+            "fn": 52900,
+            "fp": 319291,
+            "tn": 510967,
+            "tp": 61873
+          },
+          "f1": 0.24951959623903847,
+          "precision": 0.16232645265554985,
+          "recall": 0.5390902041420892,
+          "rows": 945031,
+          "threshold": 0.2
+        },
+        {
+          "accuracy": 0.8458262215736838,
+          "confusion_matrix": {
+            "fn": 105156,
+            "fp": 40543,
+            "tn": 789715,
+            "tp": 9617
+          },
+          "f1": 0.11661705055992432,
+          "precision": 0.19172647527910686,
+          "recall": 0.08379148405983985,
+          "rows": 945031,
+          "threshold": 0.25
+        },
+        {
+          "accuracy": 0.8769754642969384,
+          "confusion_matrix": {
+            "fn": 114276,
+            "fp": 1986,
+            "tn": 828272,
+            "tp": 497
+          },
+          "f1": 0.008477178140137818,
+          "precision": 0.20016109544905356,
+          "recall": 0.004330286739912697,
+          "rows": 945031,
+          "threshold": 0.3
+        },
+        {
+          "accuracy": 0.8785436668215116,
+          "confusion_matrix": {
+            "fn": 114765,
+            "fp": 15,
+            "tn": 830243,
+            "tp": 8
+          },
+          "f1": 0.00013937767866476183,
+          "precision": 0.34782608695652173,
+          "recall": 6.970280466660278e-05,
+          "rows": 945031,
+          "threshold": 0.35
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.4
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.45
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.5
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.55
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.6
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.65
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.7
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.75
+        }
+      ],
+      "training_rows": 3836893,
+      "training_seconds": 79.529,
+      "validation_at_0_5": {
+        "accuracy": 0.8785510739859327,
+        "confusion_matrix": {
+          "fn": 114773,
+          "fp": 0,
+          "tn": 830258,
+          "tp": 0
+        },
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "rows": 945031,
+        "threshold": 0.5
+      },
+      "validation_best_threshold": {
+        "accuracy": 0.6061600095658237,
+        "confusion_matrix": {
+          "fn": 52900,
+          "fp": 319291,
+          "tn": 510967,
+          "tp": 61873
+        },
+        "f1": 0.24951959623903847,
+        "precision": 0.16232645265554985,
+        "recall": 0.5390902041420892,
+        "rows": 945031,
+        "threshold": 0.2
+      },
+      "validation_pr_auc": 0.1627733996517607,
+      "validation_roc_auc": 0.6054000623704636
+    },
+    {
+      "class_weighted": true,
+      "name": "logistic_balanced_r0_01",
+      "parameters": {
+        "aggregationDepth": 2,
+        "elasticNetParam": 0.0,
+        "featuresCol": "features",
+        "labelCol": "is_delayed",
+        "maxBlockSizeInMB": 8.0,
+        "maxIter": 20,
+        "regParam": 0.01,
+        "standardization": false,
+        "tol": 0.0001,
+        "weightCol": "class_weight"
+      },
+      "threshold_grid": [
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.15
+        },
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.2
+        },
+        {
+          "accuracy": 0.12145104234675899,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830256,
+            "tn": 2,
+            "tp": 114773
+          },
+          "f1": 0.216593288180245,
+          "precision": 0.12144918304094372,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.25
+        },
+        {
+          "accuracy": 0.12241714822053457,
+          "confusion_matrix": {
+            "fn": 36,
+            "fp": 829307,
+            "tn": 951,
+            "tp": 114737
+          },
+          "f1": 0.2167267809262602,
+          "precision": 0.12153776730745601,
+          "recall": 0.9996863373790003,
+          "rows": 945031,
+          "threshold": 0.3
+        },
+        {
+          "accuracy": 0.13269617610427595,
+          "confusion_matrix": {
+            "fn": 738,
+            "fp": 818891,
+            "tn": 11367,
+            "tp": 114035
+          },
+          "f1": 0.2176865683750772,
+          "precision": 0.12223370342342266,
+          "recall": 0.9935699162695059,
+          "rows": 945031,
+          "threshold": 0.35
+        },
+        {
+          "accuracy": 0.18935357676097397,
+          "confusion_matrix": {
+            "fn": 4737,
+            "fp": 761349,
+            "tn": 68909,
+            "tp": 110036
+          },
+          "f1": 0.22316099448567064,
+          "precision": 0.1262771335288076,
+          "recall": 0.9587272267867878,
+          "rows": 945031,
+          "threshold": 0.4
+        },
+        {
+          "accuracy": 0.3637161109000657,
+          "confusion_matrix": {
+            "fn": 19798,
+            "fp": 581510,
+            "tn": 248748,
+            "tp": 94975
+          },
+          "f1": 0.24006076399859466,
+          "precision": 0.14039483506655728,
+          "recall": 0.8275029841513248,
+          "rows": 945031,
+          "threshold": 0.45
+        },
+        {
+          "accuracy": 0.6006194505788699,
+          "confusion_matrix": {
+            "fn": 51752,
+            "fp": 325675,
+            "tn": 504583,
+            "tp": 63021
+          },
+          "f1": 0.25034709187656046,
+          "precision": 0.16213441867166115,
+          "recall": 0.5490925566117467,
+          "rows": 945031,
+          "threshold": 0.5
+        },
+        {
+          "accuracy": 0.7832854160339714,
+          "confusion_matrix": {
+            "fn": 89806,
+            "fp": 114996,
+            "tn": 715262,
+            "tp": 24967
+          },
+          "f1": 0.19602254883487216,
+          "precision": 0.17838285832684353,
+          "recall": 0.21753374051388394,
+          "rows": 945031,
+          "threshold": 0.55
+        },
+        {
+          "accuracy": 0.8639610764091337,
+          "confusion_matrix": {
+            "fn": 110214,
+            "fp": 18347,
+            "tn": 811911,
+            "tp": 4559
+          },
+          "f1": 0.06622651239477334,
+          "precision": 0.19903082161878985,
+          "recall": 0.039721885809380256,
+          "rows": 945031,
+          "threshold": 0.6
+        },
+        {
+          "accuracy": 0.8777193552380821,
+          "confusion_matrix": {
+            "fn": 114521,
+            "fp": 1038,
+            "tn": 829220,
+            "tp": 252
+          },
+          "f1": 0.004342469176223258,
+          "precision": 0.19534883720930232,
+          "recall": 0.0021956383469979874,
+          "rows": 945031,
+          "threshold": 0.65
+        },
+        {
+          "accuracy": 0.8785457831542034,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 5,
+            "tn": 830253,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.7
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.75
+        }
+      ],
+      "training_rows": 3836893,
+      "training_seconds": 76.605,
+      "validation_at_0_5": {
+        "accuracy": 0.6006194505788699,
+        "confusion_matrix": {
+          "fn": 51752,
+          "fp": 325675,
+          "tn": 504583,
+          "tp": 63021
+        },
+        "f1": 0.25034709187656046,
+        "precision": 0.16213441867166115,
+        "recall": 0.5490925566117467,
+        "rows": 945031,
+        "threshold": 0.5
+      },
+      "validation_best_threshold": {
+        "accuracy": 0.6006194505788699,
+        "confusion_matrix": {
+          "fn": 51752,
+          "fp": 325675,
+          "tn": 504583,
+          "tp": 63021
+        },
+        "f1": 0.25034709187656046,
+        "precision": 0.16213441867166115,
+        "recall": 0.5490925566117467,
+        "rows": 945031,
+        "threshold": 0.5
+      },
+      "validation_pr_auc": 0.16243151027871502,
+      "validation_roc_auc": 0.6053630180217001
+    },
+    {
+      "class_weighted": true,
+      "name": "logistic_balanced_r0_1",
+      "parameters": {
+        "aggregationDepth": 2,
+        "elasticNetParam": 0.0,
+        "featuresCol": "features",
+        "labelCol": "is_delayed",
+        "maxBlockSizeInMB": 8.0,
+        "maxIter": 20,
+        "regParam": 0.1,
+        "standardization": false,
+        "tol": 0.0001,
+        "weightCol": "class_weight"
+      },
+      "threshold_grid": [
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.15
+        },
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.2
+        },
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.25
+        },
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.3
+        },
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.35
+        },
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.4
+        },
+        {
+          "accuracy": 0.12151770682654854,
+          "confusion_matrix": {
+            "fn": 2,
+            "fp": 830191,
+            "tn": 67,
+            "tp": 114771
+          },
+          "f1": 0.21660320740562503,
+          "precision": 0.12145567758280228,
+          "recall": 0.9999825742988333,
+          "rows": 945031,
+          "threshold": 0.45
+        },
+        {
+          "accuracy": 0.5998469891463878,
+          "confusion_matrix": {
+            "fn": 51664,
+            "fp": 326493,
+            "tn": 503765,
+            "tp": 63109
+          },
+          "f1": 0.2502463444857497,
+          "precision": 0.16198325470608468,
+          "recall": 0.5498592874630793,
+          "rows": 945031,
+          "threshold": 0.5
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.55
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.6
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.65
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.7
+        },
+        {
+          "accuracy": 0.8785510739859327,
+          "confusion_matrix": {
+            "fn": 114773,
+            "fp": 0,
+            "tn": 830258,
+            "tp": 0
+          },
+          "f1": 0.0,
+          "precision": 0.0,
+          "recall": 0.0,
+          "rows": 945031,
+          "threshold": 0.75
+        }
+      ],
+      "training_rows": 3836893,
+      "training_seconds": 83.51,
+      "validation_at_0_5": {
+        "accuracy": 0.5998469891463878,
+        "confusion_matrix": {
+          "fn": 51664,
+          "fp": 326493,
+          "tn": 503765,
+          "tp": 63109
+        },
+        "f1": 0.2502463444857497,
+        "precision": 0.16198325470608468,
+        "recall": 0.5498592874630793,
+        "rows": 945031,
+        "threshold": 0.5
+      },
+      "validation_best_threshold": {
+        "accuracy": 0.5998469891463878,
+        "confusion_matrix": {
+          "fn": 51664,
+          "fp": 326493,
+          "tn": 503765,
+          "tp": 63109
+        },
+        "f1": 0.2502463444857497,
+        "precision": 0.16198325470608468,
+        "recall": 0.5498592874630793,
+        "rows": 945031,
+        "threshold": 0.5
+      },
+      "validation_pr_auc": 0.16239967265943017,
+      "validation_roc_auc": 0.6051285355756425
+    },
+    {
+      "class_weighted": true,
+      "name": "decision_tree_balanced_d6",
+      "parameters": {
+        "featuresCol": "features",
+        "labelCol": "is_delayed",
+        "maxBins": 32,
+        "maxDepth": 6,
+        "minInstancesPerNode": 100,
+        "seed": 20261124,
+        "weightCol": "class_weight"
+      },
+      "threshold_grid": [
+        {
+          "accuracy": 0.12144892601406726,
+          "confusion_matrix": {
+            "fn": 0,
+            "fp": 830258,
+            "tn": 0,
+            "tp": 114773
+          },
+          "f1": 0.21659287943808478,
+          "precision": 0.12144892601406726,
+          "recall": 1.0,
+          "rows": 945031,
+          "threshold": 0.15
+        },
+        {
+          "accuracy": 0.15359919410051098,
+          "confusion_matrix": {
+            "fn": 1172,
+            "fp": 798703,
+            "tn": 31555,
+            "tp": 113601
+          },
+          "f1": 0.22121223627829267,
+          "precision": 0.12452099300233256,
+          "recall": 0.9897885391163427,
+          "rows": 945031,
+          "threshold": 0.2
+        },
+        {
+          "accuracy": 0.15359919410051098,
+          "confusion_matrix": {
+            "fn": 1172,
+            "fp": 798703,
+            "tn": 31555,
+            "tp": 113601
+          },
+          "f1": 0.22121223627829267,
+          "precision": 0.12452099300233256,
+          "recall": 0.9897885391163427,
+          "rows": 945031,
+          "threshold": 0.25
+        },
+        {
+          "accuracy": 0.15394838899464675,
+          "confusion_matrix": {
+            "fn": 1204,
+            "fp": 798341,
+            "tn": 31917,
+            "tp": 113569
+          },
+          "f1": 0.2212347920438928,
+          "precision": 0.1245397023829106,
+          "recall": 0.9895097278976763,
+          "rows": 945031,
+          "threshold": 0.3
+        },
+        {
+          "accuracy": 0.33901850838755554,
+          "confusion_matrix": {
+            "fn": 14683,
+            "fp": 609965,
+            "tn": 220293,
+            "tp": 100090
+          },
+          "f1": 0.24269302206035684,
+          "precision": 0.14096091147868828,
+          "recall": 0.872069214885034,
+          "rows": 945031,
+          "threshold": 0.35
+        },
+        {
+          "accuracy": 0.3665721018675578,
+          "confusion_matrix": {
+            "fn": 17384,
+            "fp": 581225,
+            "tn": 249033,
+            "tp": 97389
+          },
+          "f1": 0.24550187991484607,
+          "precision": 0.1435116281125942,
+          "recall": 0.8485358054594722,
+          "rows": 945031,
+          "threshold": 0.4
+        },
+        {
+          "accuracy": 0.5605435165618906,
+          "confusion_matrix": {
+            "fn": 44195,
+            "fp": 371105,
+            "tn": 459153,
+            "tp": 70578
+          },
+          "f1": 0.2536696522276694,
+          "precision": 0.15979333594455752,
+          "recall": 0.6149355684699364,
+          "rows": 945031,
+          "threshold": 0.45
+        },
+        {
+          "accuracy": 0.5605435165618906,
+          "confusion_matrix": {
+            "fn": 44195,
+            "fp": 371105,
+            "tn": 459153,
+            "tp": 70578
+          },
+          "f1": 0.2536696522276694,
+          "precision": 0.15979333594455752,
+          "recall": 0.6149355684699364,
+          "rows": 945031,
+          "threshold": 0.5
+        },
+        {
+          "accuracy": 0.5751684336281032,
+          "confusion_matrix": {
+            "fn": 47274,
+            "fp": 354205,
+            "tn": 476053,
+            "tp": 67499
+          },
+          "f1": 0.25163800125634467,
+          "precision": 0.16006250829966043,
+          "recall": 0.5881087015238776,
+          "rows": 945031,
+          "threshold": 0.55
+        },
+        {
+          "accuracy": 0.6940851675765134,
+          "confusion_matrix": {
+            "fn": 69326,
+            "fp": 219773,
+            "tn": 610485,
+            "tp": 45447
+          },
+          "f1": 0.2391991431421105,
+          "precision": 0.17135585551617524,
+          "recall": 0.395972920460387,
+          "rows": 945031,
+          "threshold": 0.6
+        },
+        {
+          "accuracy": 0.8775077219689089,
+          "confusion_matrix": {
+            "fn": 114583,
+            "fp": 1176,
+            "tn": 829082,
+            "tp": 190
+          },
+          "f1": 0.0032719413805870554,
+          "precision": 0.1390922401171303,
+          "recall": 0.0016554416108318158,
+          "rows": 945031,
+          "threshold": 0.65
+        },
+        {
+          "accuracy": 0.8777246460698115,
+          "confusion_matrix": {
+            "fn": 114648,
+            "fp": 906,
+            "tn": 829352,
+            "tp": 125
+          },
+          "f1": 0.0021588200752996442,
+          "precision": 0.12124151309408342,
+          "recall": 0.0010891063229156682,
+          "rows": 945031,
+          "threshold": 0.7
+        },
+        {
+          "accuracy": 0.8777881360505634,
+          "confusion_matrix": {
+            "fn": 114705,
+            "fp": 789,
+            "tn": 829469,
+            "tp": 68
+          },
+          "f1": 0.001176165355011675,
+          "precision": 0.07934655775962661,
+          "recall": 0.0005924738396661236,
+          "rows": 945031,
+          "threshold": 0.75
+        }
+      ],
+      "training_rows": 3836893,
+      "training_seconds": 182.609,
+      "validation_at_0_5": {
+        "accuracy": 0.5605435165618906,
+        "confusion_matrix": {
+          "fn": 44195,
+          "fp": 371105,
+          "tn": 459153,
+          "tp": 70578
+        },
+        "f1": 0.2536696522276694,
+        "precision": 0.15979333594455752,
+        "recall": 0.6149355684699364,
+        "rows": 945031,
+        "threshold": 0.5
+      },
+      "validation_best_threshold": {
+        "accuracy": 0.5605435165618906,
+        "confusion_matrix": {
+          "fn": 44195,
+          "fp": 371105,
+          "tn": 459153,
+          "tp": 70578
+        },
+        "f1": 0.2536696522276694,
+        "precision": 0.15979333594455752,
+        "recall": 0.6149355684699364,
+        "rows": 945031,
+        "threshold": 0.45
+      },
+      "validation_pr_auc": 0.1563818987094002,
+      "validation_roc_auc": 0.5895143154943632
+    }
+  ],
+  "error": "Py4JJavaError: An error occurred while calling o5318.save.\n: org.apache.spark.SparkException: Job aborted due to stage failure: Task 0 in stage 422.0 failed 4 times, most recent failure: Lost task 0.3 in stage 422.0 (TID 1252) (172.21.0.7 executor 0): java.io.IOException: Mkdirs failed to create file:/stagec-artifacts/arrival_delay_pipeline/metadata/_temporary/0/_temporary/attempt_202611242347346093472700676830826_0422_m_000000_1252 (exists=false, cwd=file:/opt/spark/work/app-20261124233649-0004/0)\n\tat org.apache.hadoop.fs.ChecksumFileSystem.create(ChecksumFileSystem.java:774)\n\tat org.apache.hadoop.fs.ChecksumFileSystem.create(ChecksumFileSystem.java:759)\n\tat org.apache.hadoop.fs.FileSystem.create(FileSystem.java:1234)\n\tat org.apache.hadoop.fs.FileSystem.create(FileSystem.java:1211)\n\tat org.apache.hadoop.fs.FileSystem.create(FileSystem.java:1092)\n\tat org.apache.spark.sql.execution.datasources.CodecStreams$.createOutputStream(CodecStreams.scala:72)\n\tat org.apache.spark.sql.execution.datasources.text.TextOutputWriter.<init>(TextOutputWriter.scala:33)\n\tat org.apache.spark.sql.execution.datasources.text.TextFileFormat$$anon$1.newInstance(TextFileFormat.scala:90)\n\tat org.apache.spark.sql.execution.datasources.SingleDirectoryDataWriter.newOutputWriter(FileFormatDataWriter.scala:180)\n\tat org.apache.spark.sql.execution.datasources.SingleDirectoryDataWriter.<init>(FileFormatDataWriter.scala:165)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.$anonfun$executeTask$1(FileFormatWriter.scala:411)\n\tat org.apache.spark.util.Utils$.tryWithSafeFinallyAndFailureCallbacks(Utils.scala:1337)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.executeTask(FileFormatWriter.scala:435)\n\tat org.apache.spark.sql.execution.datasources.WriteFilesExec.$anonfun$doExecuteWrite$1(WriteFiles.scala:107)\n\tat org.apache.spark.rdd.RDD.$anonfun$mapPartitionsInternal$2(RDD.scala:910)\n\tat org.apache.spark.rdd.RDD.$anonfun$mapPartitionsInternal$2$adapted(RDD.scala:910)\n\tat org.apache.spark.rdd.MapPartitionsRDD.compute(MapPartitionsRDD.scala:57)\n\tat org.apache.spark.rdd.RDD.computeOrReadCheckpoint(RDD.scala:374)\n\tat org.apache.spark.rdd.RDD.iterator(RDD.scala:338)\n\tat org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)\n\tat org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:206)\n\tat org.apache.spark.scheduler.Task.run(Task.scala:147)\n\tat org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:894)\n\tat org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)\n\tat org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)\n\tat org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)\n\tat org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:897)\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)\n\tat java.base/java.lang.Thread.run(Thread.java:840)\n\nDriver stacktrace:\n\tat org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$3(DAGScheduler.scala:3318)\n\tat scala.Option.getOrElse(Option.scala:201)\n\tat org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$2(DAGScheduler.scala:3318)\n\tat org.apache.spark.scheduler.DAGScheduler.$anonfun$abortStage$2$adapted(DAGScheduler.scala:3310)\n\tat scala.collection.immutable.List.foreach(List.scala:323)\n\tat org.apache.spark.scheduler.DAGScheduler.abortStage(DAGScheduler.scala:3310)\n\tat org.apache.spark.scheduler.DAGScheduler.$anonfun$handleTaskSetFailed$1(DAGScheduler.scala:1363)\n\tat org.apache.spark.scheduler.DAGScheduler.$anonfun$handleTaskSetFailed$1$adapted(DAGScheduler.scala:1363)\n\tat scala.Option.foreach(Option.scala:437)\n\tat org.apache.spark.scheduler.DAGScheduler.handleTaskSetFailed(DAGScheduler.scala:1363)\n\tat org.apache.spark.scheduler.DAGSchedulerEventProcessLoop.doOnReceive(DAGScheduler.scala:3589)\n\tat org.apache.spark.scheduler.DAGSchedulerEventProcessLoop.onReceive(DAGScheduler.scala:3517)\n\tat org.apache.spark.scheduler.DAGSchedulerEventProcessLoop.onReceive(DAGScheduler.scala:3506)\n\tat org.apache.spark.util.EventLoop$$anon$1.run(EventLoop.scala:50)\n\tat org.apache.spark.scheduler.DAGScheduler.runJob(DAGScheduler.scala:1063)\n\tat org.apache.spark.SparkContext.runJob(SparkContext.scala:2496)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.$anonfun$executeWrite$4(FileFormatWriter.scala:326)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.writeAndCommit(FileFormatWriter.scala:292)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.executeWrite(FileFormatWriter.scala:323)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.write(FileFormatWriter.scala:209)\n\tat org.apache.spark.sql.execution.datasources.InsertIntoHadoopFsRelationCommand.run(InsertIntoHadoopFsRelationCommand.scala:200)\n\tat org.apache.spark.sql.execution.command.DataWritingCommandExec.sideEffectResult$lzycompute(commands.scala:117)\n\tat org.apache.spark.sql.execution.command.DataWritingCommandExec.sideEffectResult(commands.scala:115)\n\tat org.apache.spark.sql.execution.command.DataWritingCommandExec.executeCollect(commands.scala:129)\n\tat org.apache.spark.sql.execution.QueryExecution$.$anonfun$runCommand$2(QueryExecution.scala:973)\n\tat org.apache.spark.sql.execution.SQLExecution$.$anonfun$withNewExecutionId0$8(SQLExecution.scala:228)\n\tat org.apache.spark.sql.execution.SQLExecution$.withSessionTagsApplied(SQLExecution.scala:352)\n\tat org.apache.spark.sql.execution.SQLExecution$.$anonfun$withNewExecutionId0$7(SQLExecution.scala:189)\n\tat org.apache.spark.JobArtifactSet$.withActiveJobArtifactState(JobArtifactSet.scala:94)\n\tat org.apache.spark.sql.artifact.ArtifactManager.$anonfun$withResources$1(ArtifactManager.scala:112)\n\tat org.apache.spark.sql.artifact.ArtifactManager.withClassLoaderIfNeeded(ArtifactManager.scala:106)\n\tat org.apache.spark.sql.artifact.ArtifactManager.withResources(ArtifactManager.scala:111)\n\tat org.apache.spark.sql.execution.SQLExecution$.$anonfun$withNewExecutionId0$6(SQLExecution.scala:189)\n\tat org.apache.spark.sql.execution.SQLExecution$.withSQLConfPropagated(SQLExecution.scala:375)\n\tat org.apache.spark.sql.execution.SQLExecution$.$anonfun$withNewExecutionId0$1(SQLExecution.scala:188)\n\tat org.apache.spark.sql.SparkSession.withActive(SparkSession.scala:810)\n\tat org.apache.spark.sql.execution.SQLExecution$.withNewExecutionId0(SQLExecution.scala:130)\n\tat org.apache.spark.sql.execution.SQLExecution$.withNewExecutionId(SQLExecution.scala:317)\n\tat org.apache.spark.sql.execution.QueryExecution$.$anonfun$runCommand$1(QueryExecution.scala:971)\n\tat org.apache.spark.sql.execution.QueryExecution$.withInternalError(QueryExecution.scala:903)\n\tat org.apache.spark.sql.execution.QueryExecution$.runCommand(QueryExecution.scala:971)\n\tat org.apache.spark.sql.execution.QueryExecution.org$apache$spark$sql$execution$QueryExecution$$eagerlyExecute$1(QueryExecution.scala:262)\n\tat org.apache.spark.sql.execution.QueryExecution$$anonfun$eagerlyExecuteCommands$1.applyOrElse(QueryExecution.scala:277)\n\tat org.apache.spark.sql.execution.QueryExecution$$anonfun$eagerlyExecuteCommands$1.applyOrElse(QueryExecution.scala:270)\n\tat org.apache.spark.sql.catalyst.trees.TreeNode.$anonfun$transformDownWithPruning$1(TreeNode.scala:495)\n\tat org.apache.spark.sql.catalyst.trees.CurrentOrigin$.withOrigin(origin.scala:107)\n\tat org.apache.spark.sql.catalyst.trees.TreeNode.transformDownWithPruning(TreeNode.scala:495)\n\tat org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.org$apache$spark$sql$catalyst$plans$logical$AnalysisHelper$$super$transformDownWithPruning(LogicalPlan.scala:37)\n\tat org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.transformDownWithPruning(AnalysisHelper.scala:360)\n\tat org.apache.spark.sql.catalyst.plans.logical.AnalysisHelper.transformDownWithPruning$(AnalysisHelper.scala:356)\n\tat org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.transformDownWithPruning(LogicalPlan.scala:37)\n\tat org.apache.spark.sql.catalyst.plans.logical.LogicalPlan.transformDownWithPruning(LogicalPlan.scala:37)\n\tat org.apache.spark.sql.catalyst.trees.TreeNode.transformDown(TreeNode.scala:471)\n\tat org.apache.spark.sql.execution.QueryExecution.eagerlyExecuteCommands(QueryExecution.scala:270)\n\tat org.apache.spark.sql.execution.QueryExecution.$anonfun$lazyCommandExecuted$1(QueryExecution.scala:234)\n\tat scala.util.Try$.apply(Try.scala:217)\n\tat org.apache.spark.util.Utils$.doTryWithCallerStacktrace(Utils.scala:1407)\n\tat org.apache.spark.util.Utils$.getTryWithCallerStacktrace(Utils.scala:1457)\n\tat org.apache.spark.util.LazyTry.get(LazyTry.scala:61)\n\tat org.apache.spark.sql.execution.QueryExecution.$anonfun$commandExecuted$1(QueryExecution.scala:240)\n\tat org.apache.spark.sql.execution.QueryExecution.withAbortTransactionOnFailure(QueryExecution.scala:648)\n\tat org.apache.spark.sql.execution.QueryExecution.commandExecuted(QueryExecution.scala:240)\n\tat org.apache.spark.sql.execution.QueryExecution.assertCommandExecuted(QueryExecution.scala:325)\n\tat org.apache.spark.sql.classic.DataFrameWriter.runCommand(DataFrameWriter.scala:615)\n\tat org.apache.spark.sql.classic.DataFrameWriter.save(DataFrameWriter.scala:115)\n\tat org.apache.spark.sql.DataFrameWriter.text(DataFrameWriter.scala:421)\n\tat org.apache.spark.ml.util.ReadWriteUtils$.saveText(ReadWrite.scala:1051)\n\tat org.apache.spark.ml.util.DefaultParamsWriter$.saveMetadata(ReadWrite.scala:478)\n\tat org.apache.spark.ml.Pipeline$SharedReadWrite$.$anonfun$saveImpl$1(Pipeline.scala:264)\n\tat org.apache.spark.ml.Pipeline$SharedReadWrite$.$anonfun$saveImpl$1$adapted(Pipeline.scala:261)\n\tat org.apache.spark.ml.util.Instrumentation$.$anonfun$instrumented$1(Instrumentation.scala:226)\n\tat scala.util.Try$.apply(Try.scala:217)\n\tat org.apache.spark.ml.util.Instrumentation$.instrumented(Instrumentation.scala:226)\n\tat org.apache.spark.ml.Pipeline$SharedReadWrite$.saveImpl(Pipeline.scala:261)\n\tat org.apache.spark.ml.PipelineModel$PipelineModelWriter.saveImpl(Pipeline.scala:370)\n\tat org.apache.spark.ml.util.MLWriter.save(ReadWrite.scala:177)\n\tat org.apache.spark.ml.PipelineModel$PipelineModelWriter.super$save(Pipeline.scala:368)\n\tat org.apache.spark.ml.PipelineModel$PipelineModelWriter.$anonfun$save$4(Pipeline.scala:368)\n\tat org.apache.spark.ml.MLEvents.withSaveInstanceEvent(events.scala:174)\n\tat org.apache.spark.ml.MLEvents.withSaveInstanceEvent$(events.scala:169)\n\tat org.apache.spark.ml.util.Instrumentation.withSaveInstanceEvent(Instrumentation.scala:44)\n\tat org.apache.spark.ml.PipelineModel$PipelineModelWriter.$anonfun$save$3(Pipeline.scala:368)\n\tat org.apache.spark.ml.PipelineModel$PipelineModelWriter.$anonfun$save$3$adapted(Pipeline.scala:368)\n\tat org.apache.spark.ml.util.Instrumentation$.$anonfun$instrumented$1(Instrumentation.scala:226)\n\tat scala.util.Try$.apply(Try.scala:217)\n\tat org.apache.spark.ml.util.Instrumentation$.instrumented(Instrumentation.scala:226)\n\tat org.apache.spark.ml.PipelineModel$PipelineModelWriter.save(Pipeline.scala:368)\n\tat java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)\n\tat java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)\n\tat java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)\n\tat java.base/java.lang.reflect.Method.invoke(Method.java:569)\n\tat py4j.reflection.MethodInvoker.invoke(MethodInvoker.java:244)\n\tat py4j.reflection.ReflectionEngine.invoke(ReflectionEngine.java:374)\n\tat py4j.Gateway.invoke(Gateway.java:282)\n\tat py4j.commands.AbstractCommand.invokeMethod(AbstractCommand.java:132)\n\tat py4j.commands.CallCommand.execute(CallCommand.java:79)\n\tat py4j.ClientServerConnection.waitForCommands(ClientServerConnection.java:184)\n\tat py4j.ClientServerConnection.run(ClientServerConnection.java:108)\n\tat java.base/java.lang.Thread.run(Thread.java:840)\nCaused by: java.io.IOException: Mkdirs failed to create file:/stagec-artifacts/arrival_delay_pipeline/metadata/_temporary/0/_temporary/attempt_202611242347346093472700676830826_0422_m_000000_1252 (exists=false, cwd=file:/opt/spark/work/app-20261124233649-0004/0)\n\tat org.apache.hadoop.fs.ChecksumFileSystem.create(ChecksumFileSystem.java:774)\n\tat org.apache.hadoop.fs.ChecksumFileSystem.create(ChecksumFileSystem.java:759)\n\tat org.apache.hadoop.fs.FileSystem.create(FileSystem.java:1234)\n\tat org.apache.hadoop.fs.FileSystem.create(FileSystem.java:1211)\n\tat org.apache.hadoop.fs.FileSystem.create(FileSystem.java:1092)\n\tat org.apache.spark.sql.execution.datasources.CodecStreams$.createOutputStream(CodecStreams.scala:72)\n\tat org.apache.spark.sql.execution.datasources.text.TextOutputWriter.<init>(TextOutputWriter.scala:33)\n\tat org.apache.spark.sql.execution.datasources.text.TextFileFormat$$anon$1.newInstance(TextFileFormat.scala:90)\n\tat org.apache.spark.sql.execution.datasources.SingleDirectoryDataWriter.newOutputWriter(FileFormatDataWriter.scala:180)\n\tat org.apache.spark.sql.execution.datasources.SingleDirectoryDataWriter.<init>(FileFormatDataWriter.scala:165)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.$anonfun$executeTask$1(FileFormatWriter.scala:411)\n\tat org.apache.spark.util.Utils$.tryWithSafeFinallyAndFailureCallbacks(Utils.scala:1337)\n\tat org.apache.spark.sql.execution.datasources.FileFormatWriter$.executeTask(FileFormatWriter.scala:435)\n\tat org.apache.spark.sql.execution.datasources.WriteFilesExec.$anonfun$doExecuteWrite$1(WriteFiles.scala:107)\n\tat org.apache.spark.rdd.RDD.$anonfun$mapPartitionsInternal$2(RDD.scala:910)\n\tat org.apache.spark.rdd.RDD.$anonfun$mapPartitionsInternal$2$adapted(RDD.scala:910)\n\tat org.apache.spark.rdd.MapPartitionsRDD.compute(MapPartitionsRDD.scala:57)\n\tat org.apache.spark.rdd.RDD.computeOrReadCheckpoint(RDD.scala:374)\n\tat org.apache.spark.rdd.RDD.iterator(RDD.scala:338)\n\tat org.apache.spark.scheduler.ResultTask.runTask(ResultTask.scala:93)\n\tat org.apache.spark.TaskContext.runTaskWithListeners(TaskContext.scala:206)\n\tat org.apache.spark.scheduler.Task.run(Task.scala:147)\n\tat org.apache.spark.executor.Executor$TaskRunner.$anonfun$run$4(Executor.scala:894)\n\tat org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally(SparkErrorUtils.scala:86)\n\tat org.apache.spark.util.SparkErrorUtils.tryWithSafeFinally$(SparkErrorUtils.scala:83)\n\tat org.apache.spark.util.Utils$.tryWithSafeFinally(Utils.scala:97)\n\tat org.apache.spark.executor.Executor$TaskRunner.run(Executor.scala:897)\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)\n\t... 1 more\n",
+  "feature_count": 670,
+  "input_path": "hdfs://namenode:9000/flight-delay/processed/flights_partitioned/",
+  "preprocessing_fit_seconds": 20.99,
+  "preprocessing_fit_split": "train",
+  "split_counts": {
+    "test": {
+      "delayed": 160889,
+      "not_delayed": 771195,
+      "rows": 932084
+    },
+    "train": {
+      "delayed": 747836,
+      "not_delayed": 3089057,
+      "rows": 3836893
+    },
+    "validation": {
+      "delayed": 114773,
+      "not_delayed": 830258,
+      "rows": 945031
+    }
+  },
+  "split_periods": {
+    "test": [
+      "2015-11-01",
+      "2015-12-31"
+    ],
+    "train": [
+      "2015-01-01",
+      "2015-08-31"
+    ],
+    "validation": [
+      "2015-09-01",
+      "2015-10-31"
+    ]
+  },
+  "started_utc": "2026-11-24T23:36:53.269675+00:00",
+  "status": "failed",
+  "stage_d_loaded_model_test_evaluation": {
+    "model_path": "hdfs://namenode:9000/flight-delay/models/arrival_delay_pipeline/staging/stage2_20261127",
+    "manifest": {
+      "git_commit": "25882b804b66901b9c57dd1728b58136bf7b0596",
+      "spark_version": "4.2.1",
+      "threshold": 0.45,
+      "class_weights": {
+        "0": 0.6210460020647077,
+        "1": 2.565330500270113
+      },
+      "train_row_count": 3836893,
+      "validation_row_count": 945031,
+      "test_row_count": 932084
+    },
+    "evaluation": {
+      "runner": "jobs/ml/stage2_persist.py evaluate --run-id stage2_20261127",
+      "split": "test",
+      "split_period": ["2015-11-01", "2015-12-31"],
+      "threshold": 0.45,
+      "rows": 932084,
+      "accuracy": 0.5597542710742809,
+      "roc_auc": 0.5767553709258686,
+      "pr_auc": 0.21327023958937935,
+      "precision": 0.21864715316579333,
+      "recall": 0.6024650535462337,
+      "f1": 0.32085083564214856,
+      "confusion_matrix": {
+        "tn": 424808,
+        "fp": 346387,
+        "fn": 63959,
+        "tp": 96930
+      }
+    },
+    "expected": {
+      "roc_auc": 0.5768,
+      "pr_auc": 0.2133,
+      "precision": 0.2186,
+      "recall": 0.6025,
+      "f1": 0.3209,
+      "confusion_matrix": {
+        "tn": 424808,
+        "fp": 346387,
+        "fn": 63959,
+        "tp": 96930
+      },
+      "rows": 932084
+    },
+    "metric_differences": {
+      "roc_auc": -4.462907413138595e-05,
+      "pr_auc": -2.976041062063839e-05,
+      "precision": 4.71531657933455e-05,
+      "recall": -3.494645376633798e-05,
+      "f1": -4.9164357851461116e-05
+    },
+    "tolerance": 0.0005,
+    "confusion_match": true,
+    "gate_passed": true,
+    "hdfs_writes": false
+  }
+}

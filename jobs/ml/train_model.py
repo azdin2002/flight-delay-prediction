@@ -128,6 +128,7 @@ def _candidate_estimators(include_random_forest: bool) -> list[tuple[str, Any, b
         "maxDepth": 6,
         "maxBins": 32,
         "minInstancesPerNode": 100,
+        "impurity": "gini",
         "seed": 20261124,
         "weightCol": "class_weight",
     }
@@ -360,7 +361,10 @@ def run_training(
         complete_pipeline = PipelineModel(
             stages=[*preprocessing_model.stages, selected_classifier]
         )
-        sample = feature_splits["validation"].limit(20)
+        sample = feature_splits["validation"].orderBy(
+            "year", "month", "day", "airline", "flight_number",
+            "origin_airport", "destination_airport", "scheduled_departure",
+        ).limit(20)
         original_output = complete_pipeline.transform(sample).select(
             "probability", "prediction"
         ).collect()

@@ -30,6 +30,7 @@ EXPECTED_PARAMETERS = {
     "maxBins": 32,
     "maxDepth": 6,
     "minInstancesPerNode": 100,
+    "impurity": "gini",
     "seed": 20261124,
     "weightCol": "class_weight",
 }
@@ -47,7 +48,10 @@ def reconstruction_spec(original_report_path: str) -> dict[str, Any]:
     if len(matches) != 1:
         raise ValueError("preserved report must contain exactly one selected-tree candidate")
     candidate = matches[0]
-    if candidate.get("parameters") != EXPECTED_PARAMETERS:
+    recorded_parameters = dict(candidate.get("parameters", {}))
+    # Spark's DecisionTreeClassifier default was gini; persist it explicitly.
+    recorded_parameters.setdefault("impurity", "gini")
+    if recorded_parameters != EXPECTED_PARAMETERS:
         raise ValueError(
             "preserved Decision Tree parameters differ from the authorized configuration: "
             + json.dumps(candidate.get("parameters"), sort_keys=True)
@@ -72,7 +76,7 @@ def reconstruction_spec(original_report_path: str) -> dict[str, Any]:
     return {
         "original_report": str(Path(original_report_path).resolve()),
         "input_path": report["input_path"],
-        "candidate": candidate,
+        "candidate": {**candidate, "parameters": EXPECTED_PARAMETERS},
         "threshold": threshold,
         "train_counts": {key: int(value) for key, value in train_count.items()},
         "split_counts": report["split_counts"],

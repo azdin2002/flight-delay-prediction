@@ -84,6 +84,8 @@ class MLFeaturePipelineTests(unittest.TestCase):
             SparkSession.builder.master("local[2]")
             .appName("MLFeaturePipelineUnitTests")
             .config("spark.ui.enabled", "false")
+            .config("spark.sql.catalogImplementation", "in-memory")
+            .config("spark.sql.warehouse.dir", "file:/tmp/flight-delay-unit-test-warehouse")
             .config("spark.sql.shuffle.partitions", "2")
             .getOrCreate()
         )
