@@ -1,9 +1,9 @@
 CREATE EXTERNAL TABLE IF NOT EXISTS flight_delay.model_confusion (
-  split STRING,
-  model STRING,
-  tn BIGINT,
-  fp BIGINT,
   fn BIGINT,
+  fp BIGINT,
+  model STRING,
+  split STRING,
+  tn BIGINT,
   tp BIGINT
 )
 STORED AS PARQUET
