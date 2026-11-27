@@ -101,6 +101,16 @@ def _keyed_split(curated, name: str):
     ]))
 
 
+def _ordered_feature_sample(curated, split_name: str, limit: int):
+    """Return a deterministic, unambiguous natural-key feature sample."""
+    columns = tuple(dict.fromkeys([
+        *KEYS, ML_LABEL_COLUMN, *CATEGORICAL_FEATURE_COLUMNS, *NUMERIC_FEATURE_COLUMNS,
+    ]))
+    return _keyed_split(curated, split_name).select(
+        *(F.col(column).alias(column) for column in columns)
+    ).orderBy(*(F.col(column) for column in KEYS)).limit(limit)
+
+
 def _summary_memory(spark):
     runtime = spark._jvm.java.lang.Runtime.getRuntime()
     return {
@@ -202,6 +212,10 @@ def train_write(report_path: str, run_id: str, write: bool) -> dict:
     try:
         curated = spark.read.parquet(INPUT)
         model, weights = _fit_selected(spark, curated, spec)
+        validation_row_count = _split(curated, "validation").count()
+        test_rows = _keyed_split(curated, "test")
+        test_row_count = test_rows.count()
+        test_group_count = test_rows.groupBy("year", "month", "airline").count().count()
         save_pipeline_hdfs(model, spark, destination, write_authorized=True)
         manifest = {
             "run_id": run_id,
@@ -213,18 +227,22 @@ def train_write(report_path: str, run_id: str, write: bool) -> dict:
             "threshold": spec["threshold"],
             "class_weights": {str(key): value for key, value in weights.items()},
             "train_row_count": EXPECTED["train"],
+            "validation_row_count": validation_row_count,
+            "test_row_count": test_row_count,
+            "test_group_count": test_group_count,
             "decision_tree": spec["candidate"]["parameters"],
             "created_utc": datetime.now(timezone.utc).isoformat(),
         }
         manifest_size = write_hdfs_json(spark, destination + "/manifest.json", manifest,
                                         write_authorized=True)
         loaded = load_pipeline_model(destination)
-        sample = _keyed_split(curated, "validation").select(
-            *KEYS, *CATEGORICAL_FEATURE_COLUMNS, *NUMERIC_FEATURE_COLUMNS
-        )
-        sample = sample.orderBy(*KEYS).limit(10_000)
-        first = model.transform(sample).select(*KEYS, "prediction", "probability").collect()
-        second = loaded.transform(sample).select(*KEYS, "prediction", "probability").collect()
+        sample = _ordered_feature_sample(curated, "validation", 10_000)
+        first = model.transform(sample).select(
+            *(F.col(column).alias(column) for column in KEYS), "prediction", "probability"
+        ).collect()
+        second = loaded.transform(sample).select(
+            *(F.col(column).alias(column) for column in KEYS), "prediction", "probability"
+        ).collect()
         if first != second or len(second) != 10_000:
             raise RuntimeError(f"loaded model disagrees on ordered sample: {len(second)} rows")
         size = hdfs_path_size(spark, destination)
