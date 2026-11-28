@@ -202,6 +202,80 @@ services:
       - ./docker/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
       - ./docker/spark/conf/hdfs-site.xml:/opt/spark/conf/hdfs-site.xml:ro
 
+  spark-thrift:
+    image: flight-prediction-spark:4.2.1
+    container_name: flight-prediction-spark-thrift
+    hostname: spark-thrift
+    restart: unless-stopped
+
+    environment:
+      HADOOP_USER_NAME: hadoop
+
+    command: "/opt/spark/bin/spark-submit --class org.apache.spark.sql.hive.thriftserver.HiveThriftServer2 --name spark-thrift --master local[2] --driver-memory 768m --conf spark.driver.maxResultSize=256m --conf spark.sql.shuffle.partitions=16 --conf spark.hadoop.hive.server2.enable.doAs=false --hiveconf hive.server2.thrift.bind.host=0.0.0.0 --hiveconf hive.server2.thrift.port=10000 --hiveconf hive.server2.enable.doAs=false spark-internal"
+
+    networks:
+      - flight-network
+
+    mem_limit: 1280m
+    cpus: 1.0
+
+    volumes:
+      - spark_thrift_ivy_cache:/opt/spark/.home/.ivy2.5.2
+      - ./docker/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ./docker/spark/conf/hdfs-site.xml:/opt/spark/conf/hdfs-site.xml:ro
+
+    depends_on:
+      hive-metastore:
+        condition: service_healthy
+      namenode:
+        condition: service_started
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/10000'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+
+  superset:
+    image: flight-prediction-superset:${SUPERSET_VERSION}
+    build:
+      context: ./docker/superset
+      args:
+        SUPERSET_VERSION: ${SUPERSET_VERSION}
+    container_name: flight-prediction-superset
+    hostname: superset
+    profiles: ["dashboard"]
+    restart: "no"
+
+    ports:
+      - "127.0.0.1:8088:8088"
+
+    networks:
+      - flight-network
+
+    mem_limit: 1536m
+    cpus: 1.0
+
+    volumes:
+      - superset_home:/app/superset_home
+
+    depends_on:
+      spark-thrift:
+        condition: service_healthy
+
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
 volumes:
   postgres_data:
     name: flight_prediction_postgres
@@ -214,6 +288,12 @@ volumes:
 
   spark_ivy_cache:
     name: flight_prediction_spark_ivy
+
+  spark_thrift_ivy_cache:
+    name: flight_prediction_spark_thrift_ivy
+
+  superset_home:
+    name: flight_prediction_superset_home
 
 networks:
   flight-network:
