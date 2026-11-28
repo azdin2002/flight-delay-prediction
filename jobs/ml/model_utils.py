@@ -110,6 +110,48 @@ def save_pipeline_hdfs(
         raise RuntimeError(f"model path was not created: {destination}")
 
 
+def write_hdfs_json(spark, destination: str, value: dict, *, write_authorized: bool = False) -> int:
+    """Create a small JSON object once through Hadoop's configured filesystem.
+
+    Production callers must supply an HDFS URI and retain the existing hadoop
+    identity check. A file URI is accepted only for isolated local-Spark tests.
+    """
+    import json
+
+    if write_authorized is not True:
+        raise PermissionError("HDFS metadata write requires explicit authorization")
+    if not destination.startswith(("hdfs://", "file://")):
+        raise ValueError("metadata destination must be an explicit hdfs:// or file:// URI")
+    if destination.startswith("hdfs://") and os.environ.get("HADOOP_USER_NAME") != "hadoop":
+        raise PermissionError("HDFS metadata write must use the existing hadoop identity")
+    path = spark._jvm.org.apache.hadoop.fs.Path(destination)
+    filesystem = path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    if filesystem.exists(path):
+        raise FileExistsError(f"refusing to overwrite HDFS metadata: {destination}")
+    payload = json.dumps(value, sort_keys=True, indent=2, allow_nan=False) + "\n"
+    encoded = payload.encode("utf-8")
+    output = filesystem.create(path, False)
+    try:
+        # Py4J automatically converts bytearray to Java byte[]; avoid invoking
+        # java.lang.String(), which Py4J maps back into a Python str.
+        output.write(bytearray(encoded))
+        output.hflush()
+        output.close()
+    except Exception:
+        output.close()
+        raise
+    return len(encoded)
+
+
+def hdfs_path_size(spark, destination: str) -> int:
+    """Return logical bytes under a Hadoop filesystem path."""
+    path = spark._jvm.org.apache.hadoop.fs.Path(destination)
+    filesystem = path.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    if not filesystem.exists(path):
+        raise FileNotFoundError(destination)
+    return int(filesystem.getContentSummary(path).getLength())
+
+
 def write_predictions_hdfs(
     predictions: DataFrame,
     spark,
