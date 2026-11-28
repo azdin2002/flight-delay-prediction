@@ -1,409 +1,212 @@
 # Flight Delay Prediction – Big Data Pipeline
 
-End-to-end Big Data platform that ingests 5.8 million US flights (2015), stores them in a partitioned Hive warehouse, computes punctuality indicators with Spark SQL, predicts arrival delays with Spark MLlib, orchestrates everything with Apache Airflow and exposes the results in Apache Superset.
+End-to-end Big Data platform for Project 13 (Master 2 DevOps & Cloud Computing, module *Architecture Big Data*). It loads 5.8 million US flights (2015) into HDFS, stores them in a Hive table partitioned by airline and month, computes punctuality indicators with Spark SQL, predicts arrival delays with Spark MLlib, orchestrates ingestion and validation with Apache Airflow, and shows the results in an Apache Superset dashboard.
 
-**Master 2 – DevOps & Cloud Computing** · Module: Architecture Big Data · Project 13
-**Dataset:** [2015 Flight Delays and Cancellations](https://www.kaggle.com/datasets/usdot/flight-delays) (Kaggle, US DOT)
+> **Status (verified 2026-11-28):** every layer of the required architecture runs and has been checked on the real data. Details and limits are listed in [Limitations](#limitations).
 
-> **Status:** Live verification on 2026-11-26 confirmed the native Ubuntu Docker stack, the curated HDFS dataset, Hive catalog and five KPI tables. HDFS had one live DataNode, 575 files and 369 blocks, with no missing or corrupt blocks. Replication was corrected to 1; Spark master and worker are alive. The MLlib pipeline is implemented, but the model has not yet been persisted. Airflow orchestration and the Superset dashboard have not been started.
+## Contents
 
----
-
-## Table of contents
-
-1. [Objectives](#objectives)
-2. [Architecture](#architecture)
+1. [Architecture](#architecture)
+2. [Verified results](#verified-results)
 3. [Technology stack](#technology-stack)
-4. [Dataset](#dataset)
-5. [Key design rules](#key-design-rules)
-6. [Quick start](#quick-start)
-7. [Services and ports](#services-and-ports)
-8. [Pipeline (Airflow DAG)](#pipeline-airflow-dag)
-9. [Dashboard](#dashboard)
+4. [Services and ports](#services-and-ports)
+5. [Quick start](#quick-start)
+6. [Airflow pipeline](#airflow-pipeline)
+7. [Superset dashboard](#superset-dashboard)
+8. [Rebuilding the outputs](#rebuilding-the-outputs)
+9. [Design rules](#design-rules)
 10. [Repository structure](#repository-structure)
-11. [Roadmap](#roadmap)
-12. [Project status](#project-status)
-13. [Troubleshooting](#troubleshooting)
-14. [Limitations and future work](#limitations-and-future-work)
-15. [Team](#team)
-
----
-
-## Objectives
-
-- Build a Hive data warehouse of historical flights, partitioned by airline and month.
-- Identify delay factors: airline, airport, period (month, day, hour) and the delay causes supplied by the dataset.
-- Predict whether a flight will arrive more than 15 minutes late, using only information available before departure.
-- Orchestrate the whole chain as a scheduled pipeline with Airflow.
-- Reproduce the full platform from a fresh clone with Docker Compose.
-
----
+11. [Limitations](#limitations)
+12. [Troubleshooting](#troubleshooting)
+13. [Team](#team)
 
 ## Architecture
 
 ```text
- Kaggle CSV files
-        |
-        v
- HDFS  /flight-delay/raw   <- loaded by the ingestion pipeline
-        |
-        v
- Hive external tables (raw)
-        |
-        v
- Spark ETL (cleaning, typing)
-        |
-        v
- Hive external table  curated_flights
- (Parquet, PARTITIONED BY airline, month)
-        |
-        +-----------------------------+
-        |                             |
-        v                             v
- Spark SQL                       Spark MLlib
- airport joins + KPIs            binary classification
-        |                             |
-        v                             v
- Hive kpi_* tables               Hive model_metrics + model in HDFS
-        |                             |
-        +--------------+--------------+
-                       |
-                       v
-               Apache Superset dashboard
-
- Apache Airflow orchestrates every step above as one scheduled DAG.
+ data/raw/*.csv ──► Airflow (WebHDFS upload, checks) ──► HDFS /flight-delay/raw
+                                                            │
+                                  Spark ETL (jobs/etl) ◄────┘
+                                        │
+                      curated Parquet, Hive table partitioned by airline and month
+                                        │
+              ┌─────────────────────────┴──────────────────────────┐
+     Spark SQL KPIs (jobs/analytics)                  Spark MLlib (jobs/ml)
+     join with airports, 5 KPI tables                 decision tree, 5 ML tables
+              └─────────────────────────┬──────────────────────────┘
+                                 Hive external tables (database flight_delay)
+                                        │
+                          Spark Thrift Server (port 10000, internal)
+                                        │
+                              Apache Superset dashboard
 ```
 
-| Layer | Technology | Responsibility |
-|---|---|---|
-| Ingestion | HDFS + Airflow | Load the source CSV files into HDFS as a scheduled pipeline |
-| Storage | Apache Hive | External tables; final table partitioned by airline and month |
-| Processing | Spark SQL | Cleaning, airport joins, punctuality indicators |
-| Analysis / ML | Spark MLlib | Binary classification: delayed / not delayed |
-| Restitution | Apache Superset | Dashboard by airline, airport and period |
-| Metadata | PostgreSQL | Hive metastore and Airflow metadata |
-| Deployment | Docker Compose | Reproducible multi-container environment |
+All Spark jobs read and write HDFS through the Hive metastore. Spark runs in standalone mode (no YARN).
 
----
+## Verified results
+
+| Item | Value |
+|---|---|
+| Dataset | Kaggle "2015 Flight Delays and Cancellations" (US DOT), 5,819,079 flights |
+| Curated table | `flight_delay.curated_flights`, 162 partitions (airline × month) |
+| Eligible for delay rate and ML | 5,714,008 flights; 1,023,498 delayed (17.91 %) |
+| Delay definition | arrival delay > 15 minutes; cancelled, diverted and missing-delay flights are excluded from delay rates and ML |
+| KPI tables | `kpi_airline` 14, `kpi_airport` 644, `kpi_monthly` 12, `kpi_hour` 24, `kpi_causes` 5 rows |
+| Selected model | `decision_tree_balanced_d6` (Spark MLlib, depth 6, class weights, threshold 0.45) |
+| Split | chronological: train Jan–Aug, validation Sep–Oct, test Nov–Dec (932,084 flights) |
+| Test metrics | ROC-AUC 0.577, PR-AUC 0.213, precision 0.219, recall 0.603, F1 0.321 |
+| Test confusion (TN/FP/FN/TP) | 424,808 / 346,387 / 63,959 / 96,930 |
+| Most important feature | `scheduled_hour` (importance 0.697), then `airline` (0.194) |
+| HDFS | 1 NameNode, 1 DataNode, replication 1; `fsck /flight-delay` HEALTHY |
+| Hive database `flight_delay` | 21 tables, all read and written by Spark as EXTERNAL tables |
+| Unit tests | 70 tests pass in an isolated container |
+
+The model only uses information known before departure (airline, airports, date, scheduled hour, distance). Actual delays and delay-cause columns are never features (no leakage). With these features the discrimination is modest (ROC-AUC 0.577); the result is reported as is.
 
 ## Technology stack
 
-> Versions are pinned and validated progressively through infrastructure and interoperability tests.
-
-| Component | Tested version / status |
-|---|---|
-| Hadoop (HDFS) | 3.5.0 |
-| Hive Standalone Metastore | 4.1.0 |
-| Spark | 4.2.1 |
-| PostgreSQL | 16 |
-| Airflow | Not installed yet |
-| Superset | Not installed yet |
-| Docker Compose | v5.8.0 |
-
-Compatibility policy:
-
-- No `latest` image tags; Python dependencies are pinned.
-- Spark and Hive share one metastore, and the Hive version is declared explicitly in the Spark configuration.
-- Spark–Hive interoperability is tested (read and write in both directions) before any ETL job is written.
-
----
-
-## Dataset
-
-| File | Content |
-|---|---|
-| `flights.csv` | About 5.8 million flights: schedule, delays, cancellations and delay causes |
-| `airlines.csv` | 14 airlines (IATA code and name) |
-| `airports.csv` | Airport codes, names, cities and coordinates |
-
-The files are **not** stored in Git. Download them from Kaggle and place them in `data/raw/` (see `data/README.md`).
-
-Known data-quality points, handled in the Spark ETL and documented in the report:
-
-- `ARRIVAL_DELAY` is missing for cancelled and diverted flights.
-- The delay-cause columns are mostly null.
-- Some airport codes in `flights.csv` are numeric and do not match `airports.csv` (LEFT JOIN, unmatched codes are counted).
-- There is no unique flight identifier. An exact 31-column duplicate check is retained as a separate data-quality operation; the main ETL keeps every input row and does not run that check.
-
----
-
-## Key design rules
-
-**Definitions**
-
-- Delayed = `ARRIVAL_DELAY > 15` minutes (label 1), otherwise label 0.
-- Cancelled flights stay in the data and count in the cancellation rate; they are excluded from delay rates and from ML.
-- Diverted flights and flights without arrival delay are excluded from ML.
-- The model predicts **before departure**.
-
-**Storage**
-
-- Every Hive table that Spark reads or writes is **external** (managed Hive tables can be ACID, which Spark cannot reliably read).
-- `curated_flights` is an external Parquet table at `processed/flights_partitioned`, partitioned by airline and month. The production dataset has 162 registered airline/month partitions.
-
-**Indicators (Spark SQL)**
-
-| Table | Granularity | Indicators |
+| Layer | Tool | Version |
 |---|---|---|
-| `kpi_airline` | Airline | Counts, eligible delay rate, cancellation/diversion rates, delay means |
-| `kpi_airport` | Origin or destination airport | Separate role-specific performance with mapped airport references |
-| `kpi_monthly` | Flight date year/month | Counts, rates, delay means and quality metrics |
-| `kpi_hour` | Scheduled departure hour | Counts, rates, delay means and invalid-time group |
-| `kpi_causes` | Delay cause | Cause information quality, positive-flight counts, minutes and share |
-
-Delay rate uses `is_delay_rate_eligible`; cancellation and diversion rates use all source flights. Airport, average-delay, and cause-population definitions are documented in [Phase 5 analytics](docs/phase5-spark-sql-analytics.md).
-
-**KPI deployment (2026-11-24):** The five validated Parquet datasets are deployed beneath hdfs://namenode:9000/flight-delay/analytics/ and registered as external Hive tables: flight_delay.kpi_airline (14 rows), kpi_airport (644), kpi_monthly (12), kpi_hour (24), and kpi_causes (5). Schemas and validation are documented in [Phase 5 analytics](docs/phase5-spark-sql-analytics.md). Query them through Spark SQL, for example SELECT * FROM flight_delay.kpi_airline;. The reviewed DDL is sql/analytics/register_kpis.sql. The HDFS parent is owned by hadoop with mode 755; writes use the existing hadoop HDFS identity for driver and executors. HDFS has one DataNode; KPI blocks remain under-replicated against target replication three.
-
-**ETL row preservation and duplicate checks**
-
-- The main ETL applies row-wise transformations and validates the source schema and expected source count. It compares the curated row count with the source row count before reporting success or writing.
-- Exact duplicate detection compares all 31 source columns and counts excess copies without removing rows. It is not executed during the main ETL because it requires an expensive full-row shuffle; keep it as a separate data-quality check.
-- Equal source and curated row counts detect a net count change, but do not prove row-by-row identity. The main ETL's row-wise transformations and lack of row filters or joins provide its row-preservation guarantee.
-- A future Airflow DAG can orchestrate the duplicate-quality check as a separate task, independently of the main ETL.
-
-**Running the flight ETL**
-
-- `--shuffle-partitions` controls the keyed shuffle and defaults to `64` to reduce rows handled by each output task. The ETL caps the application at one executor core so the single 2.5 GiB worker does not run two executor tasks concurrently during the write.
-- `--output-path` selects the HDFS Parquet destination. Its default production path is `hdfs://namenode:9000/flight-delay/processed/flights_partitioned/`.
-- `--app-name` sets the Spark application name and defaults to `FlightDelayETL`.
-- The staging Parquet output was validated, promoted to production, and registered as external `curated_flights` with 162 partitions on 2026-11-23. The historical staging command below is an execution record, not a command to rerun. See the [production promotion and Hive plan](docs/phase3-production-promotion-hive-plan.md).
-
-```bash
-spark-submit jobs/etl/transform_flights.py \
-  --write \
-  --shuffle-partitions 64 \
-  --app-name FlightDelayStageWrite-20261122T221134Z \
-  --output-path hdfs://namenode:9000/flight-delay/processed/staging/flights_partitioned_first_write_20261122T221134Z/
-```
-
-> **Warning:** `--write` performs a real HDFS Parquet write. It refuses an existing target and uses `errorifexists`; it does not register a Hive table. Review the selected HDFS path and available capacity before running it.
-
-**Machine learning (Spark MLlib only)**
-
-- Features available before departure: airline, origin, destination, month, day, day of week, scheduled departure hour and minute, distance.
-- **Leakage prevention:** `DEPARTURE_DELAY`, `ARRIVAL_DELAY`, `AIR_SYSTEM_DELAY`, `SECURITY_DELAY`, `AIRLINE_DELAY`, `LATE_AIRCRAFT_DELAY` and `WEATHER_DELAY` are never used as inputs.
-- Pipeline: `StringIndexer` → `OneHotEncoder` → `VectorAssembler` → classifier.
-- Models compared: Logistic Regression, Random Forest, Gradient-Boosted Trees.
-- Class imbalance (about 18 % delayed) is handled; the decision threshold is chosen on validation data and the test set is used once.
-- Metrics: ROC-AUC, PR-AUC, precision, recall, F1, confusion matrix, feature importance. Accuracy alone is not used.
-
----
-
-## Quick start
-
-Target procedure (validated at the end of the project).
-
-**Prerequisites**
-
-- Docker and Docker Compose v2
-- 16 GB RAM recommended (8 GB minimum with a data sample) and 20 GB of free disk
-- A Kaggle account to download the dataset
-
-**Steps**
-
-```bash
-# 1. Clone
-git clone <repository-url>
-cd flight-delay-prediction
-
-# 2. Configure
-cp .env.example .env          # then edit the passwords
-
-# 3. Add the dataset
-#    place flights.csv, airlines.csv and airports.csv in data/raw/
-
-# 4. Start the platform
-docker compose up -d
-./scripts/health-check.sh
-
-# 5. Initialise HDFS
-./scripts/init-hdfs.sh
-
-# 6. Run the pipeline
-#    open Airflow, enable and trigger the DAG "flight_delay_pipeline"
-
-# 7. Open the dashboard in Superset
-```
-
-**Stopping and data safety**
-
-```bash
-docker compose stop          # stops the services and keeps the data
-```
-
-Never run `docker compose down -v`: it deletes the volumes (HDFS and metastore data).
-
----
+| Storage | HDFS (Hadoop) | 3.5.0 |
+| Catalog | Hive Metastore (standalone, PostgreSQL 16 backend) | 4.1.0 |
+| Processing and ML | Apache Spark (standalone), `pyspark.ml` | 4.2.1 (Java 17, Python 3.10) |
+| SQL access | Spark Thrift Server | Spark 4.2.1 |
+| Orchestration | Apache Airflow (SequentialExecutor, SQLite) | 2.11.2 |
+| Dashboard | Apache Superset (PyHive, SQLite metadata) | 6.1.0 |
+| Deployment | Docker Compose on the native Docker engine in WSL2 Ubuntu 24.04 | Docker 29.1.3 |
 
 ## Services and ports
 
-To be confirmed against `compose.yaml` once the stack is running.
+All ports are bound to `127.0.0.1`.
 
-| Service | URL / port |
-|---|---|
-| HDFS NameNode UI | http://localhost:9870 |
-| HiveServer2 (Thrift) | localhost:10000 |
-| Spark master UI | http://localhost:8080 |
-| Airflow | http://localhost:8081 |
-| Superset | http://localhost:8088 |
+| Service | URL / port | Started by |
+|---|---|---|
+| HDFS NameNode UI | http://localhost:9870 (HDFS RPC 9000) | `docker compose up -d` |
+| Spark master UI | http://localhost:8080 (cluster port 7077) | `docker compose up -d` |
+| Spark worker UI | http://localhost:8081 | `docker compose up -d` |
+| Hive Metastore | 9083 | `docker compose up -d` |
+| PostgreSQL | 5432 | `docker compose up -d` |
+| Spark Thrift Server | 10000, **internal network only** | `docker compose up -d` |
+| Superset | http://localhost:8088 | profile `dashboard` |
+| Airflow | http://localhost:8085 | profile `orchestration` |
 
----
+## Quick start
 
-## Pipeline (Airflow DAG)
+Requirements: Docker and Docker Compose v2, about 10 GiB of RAM available to the Docker engine.
 
-```text
-check_files -> upload_to_hdfs -> quality_check -> create_hive_tables
-  -> clean_flights -> flight_analytics -> train_model -> evaluate_model
-  -> refresh_dashboard_tables
+```bash
+git clone git@github.com:azdin2002/flight-delay-prediction.git
+cd flight-delay-prediction
+cp .env.example .env     # then fill in every empty value (see below)
+# place flights.csv, airlines.csv and airports.csv in data/raw/
+docker compose up -d     # seven core services
 ```
 
-- Explicit dependencies: a failed task stops the downstream tasks.
-- Retries, retry delays and execution timeouts are configured.
-- Operations are idempotent (`overwrite`, `IF NOT EXISTS`).
-- Configuration and credentials come from environment variables.
-- The dataset is static (2015): the schedule represents **reprocessing** of the pipeline, not the arrival of new flights.
+Values to set in `.env`: the PostgreSQL credentials, `SUPERSET_SECRET_KEY`, `SUPERSET_ADMIN_USER`, `SUPERSET_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `AIRFLOW_FERNET_KEY`, `AIRFLOW_ADMIN_USER`, `AIRFLOW_ADMIN_PASSWORD`. Generate keys and passwords yourself and never commit `.env`.
 
----
+The first start of the Thrift Server downloads the Hive client jars through Maven and takes several minutes; later starts take about 20 seconds.
 
-## Dashboard
+Superset and Airflow are **on demand** and run **one at a time**, only when no heavy Spark job is running (the memory budget does not allow everything at once):
 
-Superset reads the Hive tables produced by Spark.
+```bash
+docker compose --profile dashboard up -d --no-deps superset         # http://localhost:8088
+docker compose stop superset
 
-1. Delay rate and average delay by airline
-2. Top 20 origin airports by delay rate
-3. Monthly delay-rate trend
-4. Delay rate by scheduled departure hour
-5. Delay-cause distribution
-6. Model metrics (ROC-AUC, PR-AUC, F1)
-7. Feature importance
+docker compose --profile orchestration up -d --no-deps airflow      # http://localhost:8085
+docker compose stop airflow
+```
 
-Filters: airline, month, airport. Screenshots will be added in `docs/screenshots/`.
+Never run `docker compose down -v`: it deletes the HDFS and metastore volumes.
 
----
+## Airflow pipeline
+
+DAG `flight_delay_pipeline` (`dags/flight_delay_pipeline.py`, schedule `@weekly`, `catchup=False`, one task at a time):
+
+| # | Task | What it does |
+|---|---|---|
+| 1 | `check_files` | Local CSV and reference files exist; `flights.csv` has the expected size |
+| 2 | `upload_to_hdfs` | WebHDFS upload; a file already in HDFS with the same size is skipped; a different size fails; nothing is ever overwritten |
+| 3 | `quality_check` | Streams the local CSVs and checks row counts (5,819,079 flights) and header columns |
+| 4 | `ensure_hive` | Creates the database if missing, `MSCK REPAIR TABLE curated_flights`, checks 21 tables and 162 partitions |
+| 5 | `validate_curated_and_kpis` | Re-checks curated row count, the five KPI tables and the delayed / eligible totals |
+| 6 | `validate_ml_outputs` | Re-checks the ML tables, the confusion matrix, the feature-importance sum and the persisted model manifest |
+
+Trigger it from the UI or with:
+
+```bash
+docker exec flight-prediction-airflow airflow dags trigger flight_delay_pipeline
+```
+
+The run parameter `upload_missing` (default `false`) lets the DAG upload files that are missing in HDFS. A verified run takes about 45 seconds (6 tasks green, run `manual__2026-11-28T16:34:34+00:00`, screenshots in `docs/screenshots/airflow_*.png`).
+
+**Design choice:** the DAG orchestrates ingestion, Hive registration and validation. It does not recompute the heavy Spark jobs (ETL, KPIs, model training): those were run once, wrote their outputs with `errorifexists`, and are kept as reproducible scripts (see [Rebuilding the outputs](#rebuilding-the-outputs)).
+
+## Superset dashboard
+
+Dashboard **Flight Delay Punctuality 2015**: 12 charts on two tabs and three native filters.
+
+- **Punctuality tab:** overall delay rate, flights analysed, delay rate and average arrival delay by airline, top 10 origin airports, monthly delay and cancellation rate, delay rate by scheduled hour, share of delay minutes by cause.
+- **Model tab:** model comparison, test confusion matrix, feature importance, predicted vs actual delay rate by airline (Nov–Dec). The predicted share is the share of flights flagged at threshold 0.45 with balanced class weights; it is not a calibrated probability.
+- **Filters:** Airline, Month, Airport.
+
+Database connection in Superset: `hive://hadoop@spark-thrift:10000/flight_delay?auth=NONE`. The nine datasets are created by `scripts/provision_superset_datasets.py`. The dashboard export is in `dashboards/flight_delay_dashboard_export.zip` and screenshots are in `docs/screenshots/`. Re-importing the export on a fresh Superset has not been tested.
+
+## Rebuilding the outputs
+
+The curated table, KPI tables and model already exist in HDFS. The jobs below create them from the raw data. They never overwrite: an existing output path makes them fail (`errorifexists`), so write to a new path or keep the old one.
+
+- ETL: `jobs/etl/transform_flights.py --write [--output-path <hdfs path>]` (`--dry-run` validates without writing).
+- KPIs: `jobs/analytics/build_kpis.py --write [--outputs kpi_airline ...] [--base-path <hdfs path>]` (read-only validation without `--write`).
+- Model: `jobs/ml/stage2_persist.py` (modes `smoke`, `dry-run`, `train-write`, `evaluate`, `write-tables`; required `--run-id`; options `--report` default `docs/training_report.json`, `--eval-json`, `--write`; without `--write` nothing is persisted) trains with `pyspark.ml`, persists the pipeline to `/flight-delay/models/arrival_delay_pipeline/v1` and writes the five ML tables.
+
+The curated table, KPI tables and model already exist in HDFS and are the ones used by the dashboard and the Airflow checks. They were produced once by the jobs above. The launch commands used at that time are recorded in `docs/phase5-spark-sql-analytics.md` (KPIs) and `docs/phase7-machine-learning.md` (model experiments). They are historical: they were not re-run during the final verification, the experiment script refuses to overwrite its report, and no launch command is documented for the ETL job or for `stage2_persist.py`. Running a heavy job again needs a new output path and enough free memory, and must not be done inside the 512 MiB `spark-master` container.
+
+## Design rules
+
+- Delayed = arrival delay > 15 minutes. Cancelled flights stay in the data and count in the cancellation rate only.
+- Every table written by Spark is an EXTERNAL Hive table; first writes use `errorifexists`, then staging, validation and promotion by rename.
+- Hive metastore jars come from Maven (`spark.sql.hive.metastore.jars=maven`).
+- Final models use `pyspark.ml`; scikit-learn and Hive SQL were used for exploration only.
+- Reference CSVs under `data/reference/` are kept byte-identical (`.gitattributes` marks them `-text`).
 
 ## Repository structure
 
 ```text
-flight-delay-prediction/
-├── compose.yaml
-├── .env.example
-├── .gitignore
-├── README.md
-├── docker/            Dockerfiles for Airflow, Spark and Superset
-├── config/            hadoop, hive, spark, superset configuration
-├── data/              raw/ (not versioned) and README.md
-├── dags/              flight_delay_pipeline.py
-├── jobs/              common/, ingestion/, etl/, ml/
-├── sql/               ddl/ and analytics/
-├── scripts/           init-hdfs.sh, upload-data.sh, health-check.sh
-├── tests/
-└── docs/              architecture/, screenshots/, rapport/
+compose.yaml        Docker Compose project (7 core services + profiles dashboard, orchestration)
+config/             Hadoop, Hive and Spark configuration
+dags/               Airflow DAG
+dashboards/         Superset dashboard export
+data/raw/           Source CSV files (git-ignored)
+data/reference/     Airport reference files
+docker/             Dockerfiles: spark, hive, airflow, superset
+docs/               Phase notes, report, screenshots
+jobs/etl|analytics|ml/   Spark jobs
+scripts/            Hive setup, validation and Superset provisioning scripts
+tests/              Unit tests (70)
 ```
 
-HDFS layout:
+## Limitations
 
-```text
-/flight-delay/
-├── raw/
-│   ├── flights/
-│   ├── airlines/
-│   └── airports/
-├── reference/
-│   ├── airport_id_mapping/
-│   └── bts_master_coordinate/
-├── processed/
-├── models/
-└── checkpoints/
-
-/warehouse/tablespace/managed/hive/
-```
-
-The `processed`, `models` and `checkpoints` directories are prepared for upcoming phases.
-
----
-
-## Roadmap
-
-| Phase | Description |
-|---|---|
-| 0 | Environment preparation and technology decisions |
-| 1 | Repository and project structure |
-| 2 | Dataset acquisition and inspection |
-| 3 | Docker infrastructure (HDFS, Hive, Spark, Airflow, Superset) |
-| 4 | HDFS initialisation and data ingestion |
-| 5 | Hive database and external tables |
-| 6 | Spark–Hive interoperability test |
-| 7 | Spark ETL and partitioned storage |
-| 8 | Spark SQL analytics and KPIs |
-| 9 | Spark MLlib classification |
-| 10 | Airflow orchestration |
-| 11 | Superset dashboard |
-| 12 | Testing, documentation and final demonstration |
-
----
-
-## Project status
-
-Updated only after a component has been tested.
-
-| Component | Status |
-|---|---|
-| Repository and structure | Completed |
-| Architecture documentation | Completed |
-| Dataset acquisition and inspection | Completed |
-| HDFS infrastructure and initialization | Completed |
-| Dataset upload to HDFS | Completed |
-| PostgreSQL Hive Metastore | Completed |
-| Hive raw external tables | Completed |
-| Hive clean views | Completed |
-| Spark infrastructure | Completed |
-| Spark–Hive interoperability | Completed |
-| Spark ETL and partitioned storage | Production Parquet and 162 registered partitions are documented from the 2026-11-23 validation; live HDFS state was unavailable in this session |
-| Spark SQL joins and KPIs | Five KPI datasets and Hive registrations are documented from 2026-11-24; live catalog and row counts were unavailable in this session |
-| Spark MLlib | Pipeline implementation is present on `main`; no model has been persisted |
-| Airflow orchestration | Not started |
-| Superset dashboard | Not started |
-| Final integration testing | Not started |
-
----
+- **Model quality:** ROC-AUC 0.577 on the test period with pre-departure features only. There is no weather data.
+- **No redundancy:** one DataNode with replication 1; a lost volume means lost data. Backups of the HDFS metadata and the metastore are kept in `backups/` (git-ignored, same physical disk).
+- **Thrift Server has no authentication:** every query runs as the HDFS user `hadoop`. Port 10000 is not published outside the Docker network, and a narrow HDFS proxy-user rule only allows `hadoop` from the project subnet. Acceptable for public data in a course project; a real deployment would add Hive or LDAP authentication.
+- **Airflow:** SQLite metadata with a sequential executor. Do not run commands that write to the Airflow database (for example `airflow tasks test`) while a run is active: it stopped the scheduler once. The fresh-upload path of `upload_to_hdfs` was tested on a small file only; the 592 MB `flights.csv` was verified by size match.
+- **Memory budget:** the container limits leave no room for Superset and Airflow at the same time as heavy Spark jobs, so they run on demand.
+- **Spark Thrift Server restarted once** without an identified cause (clean exit, not out-of-memory); it recovered by itself.
 
 ## Troubleshooting
 
-| Problem | Likely cause and fix |
+| Symptom | Check |
 |---|---|
-| Containers stop or restart (out of memory) | Lower the Spark driver and executor memory, run fewer services, test with a data sample |
-| Spark cannot see the Hive tables | Check `hive-site.xml` in the Spark configuration, `enableHiveSupport()` and the metastore version setting |
-| Spark cannot read a Hive table | The table is probably a managed ACID table: recreate it as an external table |
-| `insertInto` fails on partitions | Put the partition columns last and enable dynamic partition mode |
-| Many small files per partition | Repartition by airline and month before writing |
-| Tree model fails on airport columns | Raise `maxBins` above the number of categories, or group rare airports |
-| Superset cannot connect to Hive | Check `pyhive`, `thrift` and `thrift-sasl` in the Superset image, and that HiveServer2 listens on port 10000 |
-| The model looks too good | Look for a leakage column among the features |
-
----
-
-## Limitations and future work
-
-**Limitations**
-
-- Historical data from 2015 only; no real-time ingestion.
-- No real weather observations: weather is analysed only through the supplied `WEATHER_DELAY` field and time patterns.
-- Predictions use only pre-departure information, which limits accuracy.
-- Historical patterns may not reflect current airline operations.
-
-**Future work**
-
-- Real-time flight ingestion and external weather data.
-- Historical airport and airline performance features.
-- Model calibration, monitoring and automated retraining.
-
----
+| NameNode or DataNode cannot resolve each other after a WSL restart | `docker inspect -f '{{json .NetworkSettings.Networks}}' flight-prediction-namenode`; `{}` means the container lost its network. Recreate only that service with `docker compose up -d --no-deps --force-recreate namenode` (then `datanode`). Data is kept. |
+| "Safe mode is ON" or "Connection refused" right after a start | Wait one to two minutes; safe mode ends by itself (about 35 s) |
+| WSL stops by itself when idle | Keep a terminal open running `wsl -d Ubuntu -e sleep infinity` while working (a workaround for a suspected idle shutdown, not proven) |
+| Superset cannot reach Hive | The Thrift Server must be healthy; the URI is `hive://hadoop@spark-thrift:10000/flight_delay?auth=NONE` |
+| Airflow health shows scheduler unhealthy | `docker compose --profile orchestration restart airflow` (the state is on a volume) |
 
 ## Team
 
-Master 2 DevOps & Cloud Computing – Module Architecture Big Data.
+- Azzeddine Salmoun
+- Wail Chairi Mahjor
+- Zakaria Mouada
 
-
-
-Dataset license and terms: see the Kaggle dataset page.
+Supervisor: Essaid EL HAJI
