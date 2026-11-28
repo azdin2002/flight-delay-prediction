@@ -158,16 +158,7 @@ The curated table, KPI tables and model already exist in HDFS. The jobs below cr
 - KPIs: `jobs/analytics/build_kpis.py --write [--outputs kpi_airline ...] [--base-path <hdfs path>]` (read-only validation without `--write`).
 - Model: `jobs/ml/stage2_persist.py` (modes `smoke`, `dry-run`, `train-write`, `evaluate`, `write-tables`; required `--run-id`; options `--report` default `docs/training_report.json`, `--eval-json`, `--write`; without `--write` nothing is persisted) trains with `pyspark.ml`, persists the pipeline to `/flight-delay/models/arrival_delay_pipeline/v1` and writes the five ML tables.
 
-The Spark containers do not mount `jobs/`, so the jobs are launched from a temporary client container on the project network with the repository mounted read-only, as documented in `docs/phase5-spark-sql-analytics.md` (KPIs) and `docs/phase7-machine-learning.md` (model); no ETL launch command is documented in those files.
-
-```bash
-docker cp jobs/analytics/build_kpis.py flight-prediction-spark-master:/tmp/build_kpis.py
-docker exec flight-prediction-spark-master /opt/spark/bin/spark-submit \
-  --master spark://spark-master:7077 /tmp/build_kpis.py
-/opt/spark/bin/spark-submit --master spark://spark-master:7077 --deploy-mode client --conf spark.driver.memory=768m --conf spark.executor.memory=768m --conf spark.executor.cores=1 --conf spark.cores.max=1 --conf spark.sql.shuffle.partitions=16 jobs/ml/train_model.py --input-path hdfs://namenode:9000/flight-delay/processed/flights_partitioned/ --report-path /stagec-artifacts/training_report.json
-```
-
-These commands are taken from the project documentation; they were not re-run during the final verification.
+The curated table, KPI tables and model already exist in HDFS and are the ones used by the dashboard and the Airflow checks. They were produced once by the jobs above. The launch commands used at that time are recorded in `docs/phase5-spark-sql-analytics.md` (KPIs) and `docs/phase7-machine-learning.md` (model experiments). They are historical: they were not re-run during the final verification, the experiment script refuses to overwrite its report, and no launch command is documented for the ETL job or for `stage2_persist.py`. Running a heavy job again needs a new output path and enough free memory, and must not be done inside the 512 MiB `spark-master` container.
 
 ## Design rules
 
