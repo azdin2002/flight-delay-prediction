@@ -276,6 +276,50 @@ services:
       retries: 5
       start_period: 120s
 
+  airflow:
+    image: flight-prediction-airflow:${AIRFLOW_IMAGE_VERSION:-2.11.2}
+    build:
+      context: ./docker/airflow
+      args:
+        AIRFLOW_VERSION: ${AIRFLOW_IMAGE_VERSION:-2.11.2}
+    container_name: flight-prediction-airflow
+    hostname: airflow
+    init: true
+    profiles: ["orchestration"]
+    restart: "no"
+
+    mem_limit: 2048m
+    cpus: 1.5
+
+    ports:
+      - "127.0.0.1:8085:8080"
+
+    networks:
+      - flight-network
+
+    environment:
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/airflow.db
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "False"
+      HADOOP_USER_NAME: hadoop
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+
+    volumes:
+      - airflow_home:/opt/airflow
+      - ./dags:/opt/airflow/dags:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health | grep -q '\"scheduler\"' && curl -fsS http://localhost:8080/health | grep -q healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
 volumes:
   postgres_data:
     name: flight_prediction_postgres
@@ -294,6 +338,9 @@ volumes:
 
   superset_home:
     name: flight_prediction_superset_home
+
+  airflow_home:
+    name: flight_prediction_airflow_home
 
 networks:
   flight-network:
