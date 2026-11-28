@@ -237,6 +237,45 @@ services:
       retries: 10
       start_period: 180s
 
+  superset:
+    image: flight-prediction-superset:${SUPERSET_VERSION}
+    build:
+      context: ./docker/superset
+      args:
+        SUPERSET_VERSION: ${SUPERSET_VERSION}
+    container_name: flight-prediction-superset
+    hostname: superset
+    profiles: ["dashboard"]
+    restart: "no"
+
+    ports:
+      - "127.0.0.1:8088:8088"
+
+    networks:
+      - flight-network
+
+    mem_limit: 1536m
+    cpus: 1.0
+
+    volumes:
+      - superset_home:/app/superset_home
+
+    depends_on:
+      spark-thrift:
+        condition: service_healthy
+
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      SUPERSET_ADMIN_USER: ${SUPERSET_ADMIN_USER}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8088/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
 volumes:
   postgres_data:
     name: flight_prediction_postgres
@@ -252,6 +291,9 @@ volumes:
 
   spark_thrift_ivy_cache:
     name: flight_prediction_spark_thrift_ivy
+
+  superset_home:
+    name: flight_prediction_superset_home
 
 networks:
   flight-network:
