@@ -202,6 +202,41 @@ services:
       - ./docker/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
       - ./docker/spark/conf/hdfs-site.xml:/opt/spark/conf/hdfs-site.xml:ro
 
+  spark-thrift:
+    image: flight-prediction-spark:4.2.1
+    container_name: flight-prediction-spark-thrift
+    hostname: spark-thrift
+    restart: unless-stopped
+
+    environment:
+      HADOOP_USER_NAME: hadoop
+
+    command: "/opt/spark/bin/spark-submit --class org.apache.spark.sql.hive.thriftserver.HiveThriftServer2 --name spark-thrift --master local[2] --driver-memory 768m --conf spark.driver.maxResultSize=256m --conf spark.sql.shuffle.partitions=16 --conf spark.hadoop.hive.server2.enable.doAs=false --hiveconf hive.server2.thrift.bind.host=0.0.0.0 --hiveconf hive.server2.thrift.port=10000 --hiveconf hive.server2.enable.doAs=false spark-internal"
+
+    networks:
+      - flight-network
+
+    mem_limit: 1280m
+    cpus: 1.0
+
+    volumes:
+      - spark_thrift_ivy_cache:/opt/spark/.home/.ivy2.5.2
+      - ./docker/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ./docker/spark/conf/hdfs-site.xml:/opt/spark/conf/hdfs-site.xml:ro
+
+    depends_on:
+      hive-metastore:
+        condition: service_healthy
+      namenode:
+        condition: service_started
+
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/10000'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+
 volumes:
   postgres_data:
     name: flight_prediction_postgres
@@ -214,6 +249,9 @@ volumes:
 
   spark_ivy_cache:
     name: flight_prediction_spark_ivy
+
+  spark_thrift_ivy_cache:
+    name: flight_prediction_spark_thrift_ivy
 
 networks:
   flight-network:
