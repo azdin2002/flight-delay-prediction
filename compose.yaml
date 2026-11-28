@@ -312,6 +312,8 @@ services:
     volumes:
       - airflow_home:/opt/airflow
       - ./dags:/opt/airflow/dags:ro
+      - ./data/raw:/data/raw:ro
+      - ./data/reference:/data/reference:ro
 
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health | grep -q '\"scheduler\"' && curl -fsS http://localhost:8080/health | grep -q healthy"]
