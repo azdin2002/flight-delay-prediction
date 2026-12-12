@@ -258,7 +258,7 @@ class TransformFlightsTests(unittest.TestCase):
             patch.object(
                 etl,
                 "validate_source_count",
-                side_effect=lambda actual_count: validate_source_count(
+                side_effect=lambda actual_count, *a, **k: validate_source_count(
                     actual_count,
                     expected_count=2,
                 ),
@@ -325,7 +325,7 @@ class TransformFlightsTests(unittest.TestCase):
             patch.object(
                 etl,
                 "validate_source_count",
-                side_effect=lambda actual_count: validate_source_count(
+                side_effect=lambda actual_count, *a, **k: validate_source_count(
                     actual_count,
                     expected_count=1,
                 ),

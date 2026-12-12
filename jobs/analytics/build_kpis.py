@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 from pyspark import StorageLevel
 from pyspark.sql import DataFrame, SparkSession, functions as F
 
+from jobs.common.ddl_flights import qualified
+
 SOURCE = "flight_delay.curated_flights"
 DEFAULT_BASE = "hdfs://namenode:9000/flight-delay/analytics"
 EXPECTED_SOURCE_COUNT = 5_819_079
@@ -255,6 +257,16 @@ def create_spark(app_name: str) -> SparkSession:
     return spark
 
 
+def positive_integer(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("expected a positive integer") from error
+    if number <= 0:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return number
+
+
 def hdfs_base_path(value: str) -> str:
     value = value.strip()
     try:
@@ -269,9 +281,20 @@ def hdfs_base_path(value: str) -> str:
     return value.rstrip("/")
 
 
-def validate_and_report_output(name: str, frame: DataFrame) -> None:
-    """Stream KPI rows (small aggregates only) and reconcile their populations."""
-    additive = tuple(EXPECTED_POPULATION)
+def validate_and_report_output(
+    name: str,
+    frame: DataFrame,
+    *,
+    strict: bool = True,
+    expected_population: dict[str, int] = EXPECTED_POPULATION,
+) -> None:
+    """Stream KPI rows (small aggregates only) and reconcile their populations.
+
+    ``strict=True`` (the default) reconciles against the production baseline.
+    ``strict=False`` still streams and prints every KPI but skips the hardcoded
+    production reconciliation, which is required for the small demo extract.
+    """
+    additive = tuple(expected_population)
     totals = {metric: 0 for metric in additive}
     role_totals: dict[str, dict[str, int]] = {}
     role_group_counts: dict[str, int] = {}
@@ -313,7 +336,8 @@ def validate_and_report_output(name: str, frame: DataFrame) -> None:
             values = role_totals[role]
             print(f"{name}/{role}: groups={role_group_counts[role]}; metrics={values}", flush=True)
             print(f"{name}/{role} airport-reference coverage: {reference_totals[role]}", flush=True)
-            _check_population(f"{name}/{role}", values)
+            if strict:
+                _check_population(f"{name}/{role}", values, expected_population)
     elif name == "kpi_causes":
         if len(cause_rows) != len(CAUSE_FIELDS):
             raise RuntimeError(f"Expected {len(CAUSE_FIELDS)} cause rows, got {len(cause_rows)}")
@@ -336,32 +360,49 @@ def validate_and_report_output(name: str, frame: DataFrame) -> None:
                 "cause", "flights_with_reported_value", "flights_with_positive_minutes",
                 "cause_delay_minutes", "cause_minute_contribution_pct",
             )}, flush=True)
-        if population["total_flights"] != EXPECTED_SOURCE_COUNT or population["eligible_flights"] != EXPECTED_POPULATION["eligible_flights"]:
-            raise RuntimeError(f"Cause population does not reconcile: {population}")
-        if population["delayed_eligible_flights"] != EXPECTED_POPULATION["delayed_flights"]:
-            raise RuntimeError(f"Cause delayed-flight count does not reconcile: {population}")
+        if strict:
+            if population["total_flights"] != EXPECTED_SOURCE_COUNT or population["eligible_flights"] != EXPECTED_POPULATION["eligible_flights"]:
+                raise RuntimeError(f"Cause population does not reconcile: {population}")
+            if population["delayed_eligible_flights"] != EXPECTED_POPULATION["delayed_flights"]:
+                raise RuntimeError(f"Cause delayed-flight count does not reconcile: {population}")
     else:
-        _check_population(name, totals)
-        if name == "kpi_monthly" and set(keys) != {(2015, month) for month in range(1, 13)}:
-            raise RuntimeError(f"Expected all 12 months of 2015, got {sorted(keys, key=str)}")
-        if name == "kpi_hour" and any(hour is not None and not 0 <= hour < 24 for (hour,) in keys):
-            raise RuntimeError(f"Scheduled hour outside [0, 23] found: {keys}")
+        if strict:
+            _check_population(name, totals, expected_population)
+            if name == "kpi_monthly" and set(keys) != {(2015, month) for month in range(1, 13)}:
+                raise RuntimeError(f"Expected all 12 months of 2015, got {sorted(keys, key=str)}")
+            if name == "kpi_hour" and any(hour is not None and not 0 <= hour < 24 for (hour,) in keys):
+                raise RuntimeError(f"Scheduled hour outside [0, 23] found: {keys}")
         print(f"{name}: groups={row_count}; metrics={totals}; keys={sorted(keys, key=str)}", flush=True)
 
 
-def _check_population(label: str, values: dict[str, int]) -> None:
+def _check_population(
+    label: str,
+    values: dict[str, int],
+    expected: dict[str, int] = EXPECTED_POPULATION,
+) -> None:
     mismatches = {
-        metric: {"expected": expected, "actual": values.get(metric)}
-        for metric, expected in EXPECTED_POPULATION.items()
-        if values.get(metric) != expected
+        metric: {"expected": value, "actual": values.get(metric)}
+        for metric, value in expected.items()
+        if values.get(metric) != value
     }
     if mismatches:
         raise RuntimeError(f"{label} does not reconcile to the curated baseline: {mismatches}")
 
 
-def run(spark: SparkSession, base_path: str, selected: list[str], write: bool) -> None:
-    full_source = spark.table(SOURCE)
-    _require_schema(full_source, CURATED_TYPES, SOURCE)
+def run(
+    spark: SparkSession,
+    base_path: str,
+    selected: list[str],
+    write: bool,
+    database: str = "flight_delay",
+    source_table: str = "curated_flights",
+    reference_database: str = "flight_delay",
+    expected_rows: int = EXPECTED_SOURCE_COUNT,
+    strict: bool = True,
+) -> None:
+    source_name = qualified(database, source_table)
+    full_source = spark.table(source_name)
+    _require_schema(full_source, CURATED_TYPES, source_name)
     # Keep only analytic inputs and cache them on executor-local disk for this
     # application. Five KPI actions plus the airport audit otherwise rescan
     # all 162 HDFS partitions repeatedly. Spark removes these temporary blocks
@@ -369,30 +410,46 @@ def run(spark: SparkSession, base_path: str, selected: list[str], write: bool) -
     source = full_source.select(*CURATED_TYPES.keys()).persist(StorageLevel.DISK_ONLY)
     try:
         source_count = source.count()
-        if source_count != EXPECTED_SOURCE_COUNT:
+        if source_count != expected_rows:
             raise RuntimeError(
-                f"Curated source row count mismatch: expected {EXPECTED_SOURCE_COUNT:,}, "
+                f"Curated source row count mismatch: expected {expected_rows:,}, "
                 f"got {source_count:,}"
             )
         print(f"Curated source rows: {source_count:,}", flush=True)
-        _run_outputs(spark, source, base_path, selected, write)
+        _run_outputs(
+            spark, source, base_path, selected, write,
+            reference_database=reference_database, strict=strict,
+        )
     finally:
         source.unpersist(blocking=True)
 
 
-def _run_outputs(spark: SparkSession, source: DataFrame, base_path: str, selected: list[str], write: bool) -> None:
+def _run_outputs(
+    spark: SparkSession,
+    source: DataFrame,
+    base_path: str,
+    selected: list[str],
+    write: bool,
+    reference_database: str = "flight_delay",
+    strict: bool = True,
+) -> None:
     builders = {
         "kpi_monthly": lambda: build_monthly(source),
         "kpi_hour": lambda: build_hour(source),
         "kpi_causes": lambda: build_causes(source),
     }
+    airlines_ref = qualified(reference_database, "airlines")
+    mapping_ref = qualified(reference_database, "airport_id_mapping")
+    airports_ref = qualified(reference_database, "airports")
+    bts_ref = qualified(reference_database, "bts_airport_reference")
+    print(f"KPI reference database: {reference_database}", flush=True)
     if "kpi_airline" in selected:
-        builders["kpi_airline"] = lambda: build_airline(source, spark.table("flight_delay.airlines"))
+        builders["kpi_airline"] = lambda: build_airline(source, spark.table(airlines_ref))
     airport = None
     if "kpi_airport" in selected:
         airport, unmatched, bts_quality = build_airport(
-            source, spark.table("flight_delay.airport_id_mapping"),
-            spark.table("flight_delay.airports"), spark.table("flight_delay.bts_airport_reference"),
+            source, spark.table(mapping_ref),
+            spark.table(airports_ref), spark.table(bts_ref),
         )
         airport.persist(StorageLevel.MEMORY_AND_DISK)
         builders["kpi_airport"] = lambda: airport
@@ -419,7 +476,7 @@ def _run_outputs(spark: SparkSession, source: DataFrame, base_path: str, selecte
     for name in selected:
         frame = outputs[name]
         print(f"{name} schema: {frame.schema.simpleString()}", flush=True)
-        validate_and_report_output(name, frame)
+        validate_and_report_output(name, frame, strict=strict)
     if write:
         for name in selected:
             frame = outputs[name]
@@ -433,19 +490,50 @@ def _run_outputs(spark: SparkSession, source: DataFrame, base_path: str, selecte
         airport.unpersist(blocking=True)
 
 
+def is_production_configuration(
+    database: str = "flight_delay",
+    source_table: str = "curated_flights",
+    reference_database: str = "flight_delay",
+    expected_rows: int = EXPECTED_SOURCE_COUNT,
+) -> bool:
+    """True only when every option is at its production default.
+
+    Production runs reconcile against the hardcoded baseline. Demo runs relax
+    those checks because the small extract cannot match production populations.
+    """
+    return (
+        database == "flight_delay"
+        and source_table == "curated_flights"
+        and reference_database == "flight_delay"
+        and expected_rows == EXPECTED_SOURCE_COUNT
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--outputs", nargs="+", choices=OUTPUTS, default=list(OUTPUTS))
     parser.add_argument("--base-path", type=hdfs_base_path, default=DEFAULT_BASE)
+    parser.add_argument("--database", default="flight_delay", help="Hive database holding the curated source (default: flight_delay).")
+    parser.add_argument("--source-table", default="curated_flights", help="Curated source table (default: curated_flights).")
+    parser.add_argument("--reference-database", default="flight_delay", help="Hive database for read-only reference tables (default: flight_delay).")
+    parser.add_argument("--expected-rows", type=positive_integer, default=EXPECTED_SOURCE_COUNT, help=f"Expected source row count (default: {EXPECTED_SOURCE_COUNT}).")
     parser.add_argument("--write", action="store_true", help="Persist KPI Parquet outputs to HDFS; default is read-only validation.")
     parser.add_argument("--app-name", default="FlightDelayAnalytics")
     args = parser.parse_args()
+    strict = is_production_configuration(
+        args.database, args.source_table, args.reference_database, args.expected_rows
+    )
     spark = create_spark(args.app_name)
     try:
         uri = spark.sparkContext._jsc.hadoopConfiguration().get("hive.metastore.uris")
         if uri != "thrift://hive-metastore:9083":
             raise RuntimeError(f"Expected remote Hive Metastore, got {uri!r}")
-        run(spark, args.base_path, args.outputs, args.write)
+        run(
+            spark, args.base_path, args.outputs, args.write,
+            database=args.database, source_table=args.source_table,
+            reference_database=args.reference_database,
+            expected_rows=args.expected_rows, strict=strict,
+        )
     finally:
         spark.stop()
 
