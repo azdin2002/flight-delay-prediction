@@ -103,6 +103,18 @@ docker compose up -d     # seven core services
 
 Values to set in `.env`: the PostgreSQL credentials, `SUPERSET_SECRET_KEY`, `SUPERSET_ADMIN_USER`, `SUPERSET_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `AIRFLOW_FERNET_KEY`, `AIRFLOW_ADMIN_USER`, `AIRFLOW_ADMIN_PASSWORD`. Generate keys and passwords yourself and never commit `.env`.
 
+On a **fresh machine with no local images**, `docker compose up -d` pulls the published images but cannot build the three local ones unless a `build:` section is present (it is). Build them explicitly before using any command that contains `--no-build --pull never` (the pipeline runner and the checks below use those flags):
+
+```bash
+python3 scripts/check_images.py        # prints missing images and exit 1 if any
+docker compose build spark-master     # builds flight-prediction-spark:4.2.1
+docker compose build superset         # builds flight-prediction-superset:6.1.0
+docker compose build airflow          # FROM flight-prediction-spark, so build after spark
+docker compose up -d                  # then start the seven core services
+```
+
+`check_images.py` is read-only and never pulls or builds. The first Spark job on a new machine resolves about 385 MB of Hive/Maven jars from Maven Central into the persistent Ivy volume, so internet access is needed once; subsequent jobs reuse the cache.
+
 The first start of the Thrift Server downloads the Hive client jars through Maven and takes several minutes; later starts take about 20 seconds.
 
 Superset and Airflow are **on demand** and run **one at a time**, only when no heavy Spark job is running (the memory budget does not allow everything at once):
