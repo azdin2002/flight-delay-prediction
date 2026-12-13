@@ -170,6 +170,8 @@ The HDFS step creates all production zones (`raw`, `reference`, `processed`, `an
 
 The disposable client mounts the persistent `flight_prediction_spark_ivy` volume read-write at `/opt/spark/.home/.ivy2.5.2`, the same path used by `spark-master`, so Spark jars are downloaded only once per machine. On a **new machine** the first Spark job resolves about 385 MB from Maven Central and therefore needs internet access; later runs reuse the volume.
 
+It also mounts `docker/spark/conf/hdfs-site.xml` and `docker/spark/conf/spark-defaults.conf` read-only at the same paths as `spark-master`. Both set HDFS replication to **1**, so Parquet written by runner jobs does not become under-replicated on the single-DataNode test cluster.
+
 ```bash
 bash scripts/run_pipeline.sh --dry-run      # print commands, read-only checks
 bash scripts/run_pipeline.sh --verify-only  # read-only counts and checks

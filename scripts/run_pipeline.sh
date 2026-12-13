@@ -190,6 +190,8 @@ spark_client() {
     docker run --rm --network "$NETWORK" --memory 1536m
     -v "$ROOT:/workspace:ro" -w /workspace
     -v flight_prediction_spark_ivy:/opt/spark/.home/.ivy2.5.2
+    -v "$ROOT/docker/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro"
+    -v "$ROOT/docker/spark/conf/hdfs-site.xml:/opt/spark/conf/hdfs-site.xml:ro"
     -e SPARK_HOME=/opt/spark
     -e HADOOP_USER_NAME=hadoop
     -e PYTHONPATH=/workspace:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
