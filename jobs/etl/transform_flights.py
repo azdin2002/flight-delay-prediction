@@ -12,9 +12,12 @@ from urllib.parse import urlsplit
 from pyspark import StorageLevel
 from pyspark.sql import DataFrame, SparkSession, functions as F
 
+from jobs.common.ddl_flights import qualified
+
 
 SOURCE_TABLE = "flight_delay.flights"
-EXPECTED_SOURCE_COUNT = 5_819_079
+DEFAULT_EXPECTED_SOURCE_COUNT = 5_819_079
+EXPECTED_SOURCE_COUNT = DEFAULT_EXPECTED_SOURCE_COUNT
 DEFAULT_APP_NAME = "FlightDelayETL"
 OUTPUT_PATH = (
     "hdfs://namenode:9000/flight-delay/processed/flights_partitioned/"
@@ -145,6 +148,22 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Validate and transform flight_delay.flights."
     )
+    parser.add_argument(
+        "--database",
+        default="flight_delay",
+        help="Hive database holding the source view (default: flight_delay).",
+    )
+    parser.add_argument(
+        "--source-table",
+        default="flights",
+        help="Source view/table inside the database (default: flights).",
+    )
+    parser.add_argument(
+        "--expected-rows",
+        type=positive_integer,
+        default=DEFAULT_EXPECTED_SOURCE_COUNT,
+        help=f"Expected source row count (default: {DEFAULT_EXPECTED_SOURCE_COUNT}).",
+    )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--dry-run",
@@ -236,7 +255,11 @@ def validate_source_count(
         )
 
 
-def verify_remote_source(spark: SparkSession) -> DataFrame:
+def verify_remote_source(
+    spark: SparkSession,
+    database: str = "flight_delay",
+    source_table: str = "flights",
+) -> DataFrame:
     """Check the active remote catalog, source object, schema, and row count."""
     metastore_uri = spark.sparkContext._jsc.hadoopConfiguration().get(
         "hive.metastore.uris"
@@ -249,21 +272,22 @@ def verify_remote_source(spark: SparkSession) -> DataFrame:
         )
 
     databases = {row[0] for row in spark.sql("SHOW DATABASES").collect()}
-    if "flight_delay" not in databases:
+    if database not in databases:
         raise RuntimeError(
-            "Database flight_delay is absent from the remote Metastore."
+            f"Database {database} is absent from the remote Metastore."
         )
 
     tables = {
         row.tableName.lower()
-        for row in spark.sql("SHOW TABLES IN flight_delay").collect()
+        for row in spark.sql(f"SHOW TABLES IN {database}").collect()
     }
-    if "flights" not in tables:
+    bare_table = source_table.split(".")[-1].lower()
+    if bare_table not in tables:
         raise RuntimeError(
-            f"Source {SOURCE_TABLE} is absent from the remote Metastore."
+            f"Source {qualified(database, source_table)} is absent from the remote Metastore."
         )
 
-    source = spark.table(SOURCE_TABLE)
+    source = spark.table(qualified(database, source_table))
     validate_source_schema(source)
     return source
 
@@ -695,6 +719,13 @@ def main() -> None:
     spark.sparkContext.setLogLevel("ERROR")
     source: DataFrame | None = None
     output_path = args.output_path
+    # An explicit demo override wins; otherwise honour the module constant so
+    # existing callers that patch EXPECTED_SOURCE_COUNT keep their behaviour.
+    expected_rows = (
+        EXPECTED_SOURCE_COUNT
+        if args.expected_rows == DEFAULT_EXPECTED_SOURCE_COUNT
+        else args.expected_rows
+    )
 
     try:
         target_exists = hdfs_path_exists(spark, output_path)
@@ -705,9 +736,11 @@ def main() -> None:
                 f"Output target already exists; refusing to overwrite: {output_path}"
             )
 
-        source = verify_remote_source(spark).persist(StorageLevel.MEMORY_AND_DISK)
+        source = verify_remote_source(
+            spark, args.database, args.source_table
+        ).persist(StorageLevel.MEMORY_AND_DISK)
         source_row_count = source.count()
-        validate_source_count(source_row_count)
+        validate_source_count(source_row_count, expected_rows)
 
         curated = transform_flights(source)
         metrics = collect_quality_metrics(source, curated)
@@ -745,7 +778,7 @@ def main() -> None:
                     "Actual shuffle partition count differs from the requested "
                     "count; refusing to report a successful dry run."
                 )
-            if shuffle_metrics["row_count"] != EXPECTED_SOURCE_COUNT:
+            if shuffle_metrics["row_count"] != expected_rows:
                 raise RuntimeError(
                     "Dry-run repartition did not preserve the expected source "
                     "row count."
