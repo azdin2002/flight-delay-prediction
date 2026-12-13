@@ -154,6 +154,10 @@ Database connection in Superset: `hive://hadoop@spark-thrift:10000/flight_delay?
 
 `scripts/run_pipeline.sh` drives the chain from HDFS directories to the Superset dashboard. It never deletes, overwrites or force-writes: each step checks current state first, skips a step whose outputs already match the expected counts, and stops with a clear message on a partial or unexpected state. It resolves the Docker engine and the seven `flight-prediction-*` containers at runtime (no hardcoded engine ID), applies a 2.5 GiB `MemAvailable` gate before each Spark job, runs Spark jobs one at a time in a disposable client with a 1.5 GiB cap, and writes logs under `logs/` (git-ignored).
 
+The HDFS step creates all production zones (`raw`, `reference`, `processed`, `analytics`, `models`, `checkpoints`) and, with `--demo`, the `/flight-delay/demo` tree. It uses `mkdir -p` and chowns only directories it created or that are empty to `hadoop:supergroup`, the owner used by the production zones. Production Spark jobs write as HDFS user `hadoop` via `HADOOP_USER_NAME=hadoop` (documented in `docs/phase5-spark-sql-analytics.md` and `docs/phase7-machine-learning.md`); the disposable client sets the same variable. Changing ownership alone does not give the container's `spark` OS user write access.
+
+The disposable client mounts the persistent `flight_prediction_spark_ivy` volume read-write at `/opt/spark/.home/.ivy2.5.2`, the same path used by `spark-master`, so Spark jars are downloaded only once per machine. On a **new machine** the first Spark job resolves about 385 MB from Maven Central and therefore needs internet access; later runs reuse the volume.
+
 ```bash
 bash scripts/run_pipeline.sh --dry-run      # print commands, read-only checks
 bash scripts/run_pipeline.sh --verify-only  # read-only counts and checks

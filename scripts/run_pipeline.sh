@@ -189,7 +189,9 @@ spark_client() {
   local -a cmd=(
     docker run --rm --network "$NETWORK" --memory 1536m
     -v "$ROOT:/workspace:ro" -w /workspace
+    -v flight_prediction_spark_ivy:/opt/spark/.home/.ivy2.5.2
     -e SPARK_HOME=/opt/spark
+    -e HADOOP_USER_NAME=hadoop
     -e PYTHONPATH=/workspace:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
     --entrypoint "$entrypoint" "$SPARK_IMAGE"
   )
@@ -264,21 +266,45 @@ if (( DEMO )); then
 fi
 
 # --- 1. HDFS directories ----------------------------------------------------
+# Production jobs write as HDFS user hadoop (HADOOP_USER_NAME=hadoop), so the
+# zones are owned by hadoop:supergroup. Create missing zones and chown only
+# directories we created or that are empty; never chown a populated zone.
+ALL_ZONES=(
+  /flight-delay/raw /flight-delay/reference /flight-delay/processed
+  /flight-delay/analytics /flight-delay/models /flight-delay/checkpoints
+)
+if (( DEMO )); then
+  ALL_ZONES+=(
+    /flight-delay/demo /flight-delay/demo/raw /flight-delay/demo/raw/flights
+    /flight-delay/demo/processed /flight-delay/demo/analytics
+  )
+fi
+ensure_zone() {
+  local path="$1" chown_needed=0
+  if hdfs_dir_exists "$path"; then
+    if [[ -z "$(hdfs_ro -ls -A "$path" 2>/dev/null)" ]]; then chown_needed=1; fi
+  else
+    run_cmd docker exec "$NAMENODE" hdfs dfs -mkdir -p "$path" || return 1
+    chown_needed=1
+  fi
+  if (( chown_needed )); then
+    run_cmd docker exec "$NAMENODE" hdfs dfs -chown hadoop:supergroup "$path" || return 1
+  fi
+  return 0
+}
 missing_dirs=()
-for dir in "${RAW_DIRS[@]}"; do
+for dir in "${ALL_ZONES[@]}"; do
   hdfs_dir_exists "$dir" || missing_dirs+=("$dir")
 done
 if (( ${#missing_dirs[@]} == 0 )); then
-  report hdfs_directories DONE "all ${#RAW_DIRS[@]} directories exist"
+  report hdfs_directories DONE "all ${#ALL_ZONES[@]} zones exist"
+elif (( VERIFY )); then
+  report hdfs_directories MISSING "${missing_dirs[*]}"
 else
-  if (( DRY || VERIFY )); then
-    report hdfs_directories MISSING "${missing_dirs[*]}"
-  else
-    for dir in "${missing_dirs[@]}"; do
-      run_cmd docker exec "$NAMENODE" hdfs dfs -mkdir -p "$dir"
-    done
-    report hdfs_directories CREATED "${missing_dirs[*]}"
-  fi
+  for dir in "${ALL_ZONES[@]}"; do
+    ensure_zone "$dir" || fail "could not prepare zone: $dir"
+  done
+  report hdfs_directories READY "${#ALL_ZONES[@]} zones; created/fixed ${missing_dirs[*]}"
 fi
 
 # --- 2. CSV upload ----------------------------------------------------------
