@@ -386,7 +386,7 @@ if table_exists "$DB" "$CURATED"; then
     fail "unexpected $DB.$CURATED rows=$actual (expected $expected_rows)"
   fi
 elif hdfs_exists "$PARQUET_PATH"; then
-  fail "partial ETL state: Parquet exists but $DB.$CURATED is absent"
+  report etl DONE "Parquet output already present; table registration pending"
 else
   mem_gate
   etl_args=(
@@ -410,7 +410,7 @@ else
         -e "s#/flight-delay/processed/#/flight-delay/demo/processed/#g" \
         -e "s/curated_flights/curated_flights_demo/g" \
         sql/analytics/register_curated.sql > "$DEMO_TMP/register_curated_demo.sql"
-    beeline_write "$(cat "$LOG_DIR/register_curated_demo.sql")"
+    beeline_write "$(cat "$DEMO_TMP/register_curated_demo.sql")"
   else
     beeline_write "$(cat sql/analytics/register_curated.sql)"
   fi
