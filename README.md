@@ -150,6 +150,32 @@ Dashboard **Flight Delay Punctuality 2015**: 12 charts on two tabs and three nat
 
 Database connection in Superset: `hive://hadoop@spark-thrift:10000/flight_delay?auth=NONE`. The nine datasets are created by `scripts/provision_superset_datasets.py`. The dashboard export is in `dashboards/flight_delay_dashboard_export.zip` and screenshots are in `docs/screenshots/`. Re-importing the export on a fresh Superset has not been tested.
 
+## Run the pipeline
+
+`scripts/run_pipeline.sh` drives the chain from HDFS directories to the Superset dashboard. It never deletes, overwrites or force-writes: each step checks current state first, skips a step whose outputs already match the expected counts, and stops with a clear message on a partial or unexpected state. It resolves the Docker engine and the seven `flight-prediction-*` containers at runtime (no hardcoded engine ID), applies a 2.5 GiB `MemAvailable` gate before each Spark job, runs Spark jobs one at a time in a disposable client with a 1.5 GiB cap, and writes logs under `logs/` (git-ignored).
+
+```bash
+bash scripts/run_pipeline.sh --dry-run      # print commands, read-only checks
+bash scripts/run_pipeline.sh --verify-only  # read-only counts and checks
+bash scripts/run_pipeline.sh                # execute missing steps only
+bash scripts/run_pipeline.sh --demo         # small demo database and paths
+```
+
+Verified on this stack (2026-12-13):
+
+- `bash scripts/run_pipeline.sh --dry-run` — **VERIFIED**: all 14 checks reported `DONE` against the known counts (`curated_flights` 5,819,079; KPI 14/644/12/24/5; model 6/6/9/932,084/26); Superset live state `NOT_VERIFIED` because the container is intentionally stopped.
+- `bash scripts/run_pipeline.sh --verify-only` — **VERIFIED**: same counts, no writes, non-zero exit on any mismatch.
+- Engine gate and memory gate — **VERIFIED**: the script printed the runtime engine ID and `MemAvailable` above the 2.5 GiB threshold.
+
+Not yet tested on a clean machine:
+
+- Execute mode without a flag (write steps were not run).
+- `--demo` mode (no demo HDFS or Hive write was performed).
+- Superset import and publish from the runner (the container is stopped; import was not re-run).
+- A fresh clone of this repository reaching a populated dashboard.
+
+Superset import uses the committed export, which carries stable UUIDs. Superset 6.1.0's importer rejects an existing UUID unless `overwrite=true` is passed, so a second import does **not** create duplicates; it fails validation instead. Publish is still a UI action or an API `published: true` update and was not applied.
+
 ## Rebuilding the outputs
 
 The curated table, KPI tables and model already exist in HDFS. The jobs below create them from the raw data. They never overwrite: an existing output path makes them fail (`errorifexists`), so write to a new path or keep the old one.
