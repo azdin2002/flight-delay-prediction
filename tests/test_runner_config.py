@@ -32,6 +32,14 @@ class RunnerSparkConfigTests(unittest.TestCase):
             RUNNER,
         )
 
+    def test_image_check_runs_in_every_mode_except_dry_run(self):
+        self.assertIn('if (( ! DRY )); then', RUNNER)
+        self.assertIn('python3 "$ROOT/scripts/check_images.py"', RUNNER)
+        self.assertLess(
+            RUNNER.index('if (( ! DRY )); then'),
+            RUNNER.index('engine_gate'),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

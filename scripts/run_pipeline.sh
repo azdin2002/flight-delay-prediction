@@ -75,6 +75,13 @@ fail() { log "FAIL $*"; exit 1; }
 report() { printf '%-24s %-12s %s\n' "step=$1" "$2" "$3"; }
 print_cmd() { printf '  CMD:'; printf ' %q' "$@"; printf '\n'; }
 
+# Every real mode requires the local images; --dry-run stays fully offline.
+if (( ! DRY )); then
+  log "Checking required Docker images"
+  python3 "$ROOT/scripts/check_images.py" \
+    || fail "required Docker images are missing; run the printed build commands first"
+fi
+
 # Dry-run only prints the plan. It must not start Spark jobs or run counts.
 print_plan() {
   local dir name db curated raw parquet analytics
