@@ -167,6 +167,17 @@ Verified on this stack (2026-12-13):
 - `bash scripts/run_pipeline.sh --verify-only` — **VERIFIED**: same counts, no writes, non-zero exit on any mismatch.
 - Engine gate and memory gate — **VERIFIED**: the script printed the runtime engine ID and `MemAvailable` above the 2.5 GiB threshold.
 
+Demo mode
+
+`--demo` builds a deterministic extract from `data/raw/flights.csv` with `scripts/demo_extract.py`: month 11, airlines AA, DL and WN only. The extract, its line count and its SHA256 are written under `/tmp/flight-delay-demo/`; `--expected-rows` is derived as `lines - header`. It writes only to `/tmp/flight-delay-demo/`, `/flight-delay/demo/**` and the Hive database `flight_delay_demo`; production paths and tables are never write targets. ML is excluded.
+
+```bash
+bash scripts/run_pipeline.sh --demo --dry-run   # planned demo steps only
+bash scripts/run_pipeline.sh --demo             # execute missing demo steps
+```
+
+Expected demo results (not yet tested at the time of writing): 250,144 extract rows plus header (about 25 MB), 250,144 rows in `flight_delay_demo.flights_demo` and `curated_flights_demo` (3 partitions AA/11, DL/11, WN/11), `kpi_airline_demo` 3 rows, `kpi_monthly_demo` 1 row, `kpi_hour_demo` at most 24 rows, `kpi_causes_demo` 5 rows, plus `kpi_airport_demo` to be measured.
+
 Not yet tested on a clean machine:
 
 - Execute mode without a flag (write steps were not run).

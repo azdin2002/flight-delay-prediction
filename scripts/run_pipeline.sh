@@ -11,8 +11,8 @@ VERIFY=0
 DEMO=0
 usage() {
   echo "Usage: scripts/run_pipeline.sh [--dry-run|--verify-only] [--demo]"
-  echo "  --dry-run      print every command; perform read-only checks only"
-  echo "  --verify-only  read-only counts and checks; print no write commands"
+  echo "  --dry-run      print planned steps and commands only (no jobs, no counts)"
+  echo "  --verify-only  read-only counts and checks; execute no writes"
   echo "  --demo         use flight_delay_demo and /flight-delay/demo paths"
 }
 for arg in "$@"; do
@@ -29,7 +29,12 @@ if (( DRY && VERIFY )); then
   exit 2
 fi
 
-LOG_DIR="$ROOT/logs"
+DEMO_TMP=/tmp/flight-delay-demo
+if (( DEMO )); then
+  LOG_DIR="$DEMO_TMP/logs"
+else
+  LOG_DIR="$ROOT/logs"
+fi
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/run_pipeline_$(date -u +%Y%m%dT%H%M%SZ).log"
 exec > >(tee -a "$LOG_FILE") 2>&1
@@ -62,12 +67,58 @@ KPI_TABLES=(kpi_airline kpi_airport kpi_monthly kpi_hour kpi_causes)
 KPI_COUNTS=(14 644 12 24 5)
 MODEL_TABLES=(model_comparison model_confusion model_feature_importance model_predictions_test kpi_model_airline_month)
 MODEL_COUNTS=(6 6 9 932084 26)
-DEMO_ROWS=250144
+SUPERSET_UUID=506a05d3-5518-4ded-82e7-983ba0b3bbc2
+DEMO_ROWS=0   # computed from the deterministic extract in demo mode
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 fail() { log "FAIL $*"; exit 1; }
 report() { printf '%-24s %-12s %s\n' "step=$1" "$2" "$3"; }
 print_cmd() { printf '  CMD:'; printf ' %q' "$@"; printf '\n'; }
+
+# Dry-run only prints the plan. It must not start Spark jobs or run counts.
+print_plan() {
+  local dir name db curated raw parquet analytics
+  db=flight_delay; curated=curated_flights
+  raw=/flight-delay/raw; parquet=/flight-delay/processed; analytics=/flight-delay/analytics
+  if (( DEMO )); then
+    db=flight_delay_demo; curated=curated_flights_demo
+    raw=/flight-delay/demo/raw; parquet=/flight-delay/demo/processed
+    analytics=/flight-delay/demo/analytics
+  fi
+  printf 'PLAN mode=%s (no commands executed)\n' "$([ $DEMO -eq 1 ] && echo demo || echo production)"
+  if (( DEMO )); then
+    printf '  CMD: python3 scripts/demo_extract.py data/raw/flights.csv %s/flights.csv\n' "$DEMO_TMP"
+    printf '  INFO: rows = lines - header; sha256 recorded in %s/extract_manifest.json\n' "$DEMO_TMP"
+  fi
+  for dir in "$raw/flights" "$raw/airlines" "$raw/airports"; do
+    (( DEMO )) && [[ "$dir" != "$raw/flights" ]] && continue
+    printf '  CMD: docker exec %s hdfs dfs -mkdir -p %s\n' "$NAMENODE" "$dir"
+  done
+  for name in flights airlines airports; do
+    (( DEMO )) && [[ "$name" != flights ]] && continue
+    printf '  CMD: docker exec -i %s hdfs dfs -put - %s/%s/%s.csv < local_csv\n' \
+      "$NAMENODE" "$raw" "$name" "$name"
+  done
+  if (( DEMO )); then
+    printf '  CMD: spark-submit --master local[*] scripts/create_demo_flights.py\n'
+  else
+    printf '  CMD: spark-submit --master local[*] scripts/setup_hive.py\n'
+  fi
+  printf '  CMD: spark-submit jobs/etl/transform_flights.py --write --output-path hdfs://namenode:9000%s/flights_partitioned --database %s --source-table %s\n' \
+    "$parquet" "$db" "$([ $DEMO -eq 1 ] && echo flights_demo || echo flights)"
+  printf '  CMD: beeline -f sql/analytics/register_curated.sql (demo: generated %s/register_curated_demo.sql)\n' "$DEMO_TMP"
+  printf '  CMD: spark-submit jobs/analytics/build_kpis.py --write --base-path hdfs://namenode:9000%s --database %s --source-table %s --reference-database flight_delay\n' \
+    "$analytics" "$db" "$curated"
+  printf '  CMD: beeline -f sql/analytics/register_kpis.sql (demo: generated %s/register_kpis_demo.sql)\n' "$DEMO_TMP"
+  if (( DEMO )); then
+    printf '  SKIP: ML stage 2 (demo excludes production model tables)\n'
+  else
+    printf '  CMD: spark-submit jobs/ml/stage2_persist.py <mode> --run-id <id> (requires approval)\n'
+    printf '  CMD: beeline -f sql/ml/*.sql\n'
+  fi
+  printf '  CHECK: Superset dashboard uuid=%s; if absent: superset import-dashboards --path dashboards/flight_delay_dashboard_export.zip\n' "$SUPERSET_UUID"
+  printf '  NOTE: publish via UI or API PUT /api/v1/dashboard/<id> {"published": true}\n'
+}
 
 # --- gates -----------------------------------------------------------------
 engine_gate() {
@@ -163,9 +214,39 @@ beeline_write() {
     --silent=true --outputformat=csv2 -e "$sql"
 }
 
+# Live UUID lookup. Never echoes credentials. Sets SUPERSET_COUNT and
+# SUPERSET_PUBLISHED for the caller.
+check_superset_uuid() {
+  local token payload
+  set -a
+  . "$ROOT/.env" || return 2
+  set +a
+  token="$(curl -sS --max-time 15 -X POST http://127.0.0.1:8088/api/v1/security/login \
+    -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$SUPERSET_ADMIN_USER\",\"password\":\"$SUPERSET_ADMIN_PASSWORD\",\"provider\":\"db\"}" \
+    | python3 -c 'import json,sys;print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null)" || return 2
+  [[ -n "$token" ]] || return 2
+  payload="$(curl -sS --max-time 15 -G \
+    --data-urlencode "q={\"filters\":[{\"col\":\"uuid\",\"opr\":\"eq\",\"value\":\"$SUPERSET_UUID\"}]}" \
+    -H "Authorization: Bearer $token" \
+    http://127.0.0.1:8088/api/v1/dashboard/ 2>/dev/null)" || return 2
+  read -r SUPERSET_COUNT SUPERSET_PUBLISHED < <(
+    python3 -c 'import json,sys
+d=json.load(sys.stdin); r=d.get("result",[])
+print(len(r), bool(r) and bool(r[0].get("published", False)))' <<<"$payload"
+  ) || return 2
+  log "Superset UUID check: count=$SUPERSET_COUNT published=$SUPERSET_PUBLISHED"
+  return 0
+}
+
 log "run_pipeline starting mode=$([ $DRY -eq 1 ] && echo dry-run || ([ $VERIFY -eq 1 ] && echo verify-only || echo execute)) demo=$DEMO"
 log "log_file=$LOG_FILE"
 engine_gate
+if (( DRY )); then
+  print_plan
+  log "dry-run finished: planned only, no Spark job and no count query"
+  exit 0
+fi
 log "mem_available_now=$(mem_available_kb) kB"
 
 RAW_DIRS=(/flight-delay/raw/flights /flight-delay/raw/airlines /flight-delay/raw/airports)
@@ -201,18 +282,24 @@ else
 fi
 
 # --- 2. CSV upload ----------------------------------------------------------
+if (( DEMO )); then
+  mkdir -p "$DEMO_TMP"
+  [[ -f data/raw/flights.csv ]] || fail "demo source missing: data/raw/flights.csv"
+  python3 "$ROOT/scripts/demo_extract.py" data/raw/flights.csv \
+    "$DEMO_TMP/flights.csv" > "$DEMO_TMP/extract_manifest.json" \
+    || fail "demo extract failed"
+  DEMO_ROWS="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["rows"])' \
+    "$DEMO_TMP/extract_manifest.json")"
+  log "demo extract manifest: $(cat "$DEMO_TMP/extract_manifest.json")"
+  log "demo expected_rows derived from extract lines minus header: $DEMO_ROWS"
+fi
 csv_files=(flights airlines airports)
 if (( DEMO )); then csv_files=(flights); fi
 for name in "${csv_files[@]}"; do
   local_file="data/raw/${name}.csv"
   remote_file="/flight-delay$([ $DEMO -eq 1 ] && echo /demo)/raw/${name}/${name}.csv"
   if (( DEMO )) && [[ "$name" == "flights" ]]; then
-    local_file="$LOG_DIR/demo_flights.csv"
-    if [[ ! -f "$local_file" ]]; then
-      [[ -f data/raw/flights.csv ]] || fail "demo source missing: data/raw/flights.csv"
-      awk -F, 'NR==1 || ($2==11 && ($5=="AA" || $5=="DL" || $5=="WN"))' \
-        data/raw/flights.csv > "$local_file"
-    fi
+    local_file="$DEMO_TMP/flights.csv"
   fi
   [[ -f "$local_file" ]] || fail "local CSV missing: $local_file"
   local_size="$(stat -c%s "$local_file")"
@@ -296,7 +383,7 @@ else
     sed -e "s/flight_delay\./${DB}./g" \
         -e "s#/flight-delay/processed/#/flight-delay/demo/processed/#g" \
         -e "s/curated_flights/curated_flights_demo/g" \
-        sql/analytics/register_curated.sql > "$LOG_DIR/register_curated_demo.sql"
+        sql/analytics/register_curated.sql > "$DEMO_TMP/register_curated_demo.sql"
     beeline_write "$(cat "$LOG_DIR/register_curated_demo.sql")"
   else
     beeline_write "$(cat sql/analytics/register_curated.sql)"
@@ -344,15 +431,10 @@ fi
 
 # --- 7. Register KPI tables -------------------------------------------------
 if (( DEMO )); then
-  sed -e "s/flight_delay\./${DB}./g" \
-      -e "s#/flight-delay/analytics/#/flight-delay/demo/analytics/#g" \
-      -e "s/kpi_airline/kpi_airline_demo/g" \
-      -e "s/kpi_airport/kpi_airport_demo/g" \
-      -e "s/kpi_monthly/kpi_monthly_demo/g" \
-      -e "s/kpi_hour/kpi_hour_demo/g" \
-      -e "s/kpi_causes/kpi_causes_demo/g" \
-      sql/analytics/register_kpis.sql > "$LOG_DIR/register_kpis_demo.sql"
-  demo_kpi_sql="$LOG_DIR/register_kpis_demo.sql"
+  sed -e "s#/flight-delay/analytics/#/flight-delay/demo/analytics/#g" \
+      -e "s/^CREATE EXTERNAL TABLE flight_delay\.\(kpi_[a-z_]*\)/CREATE EXTERNAL TABLE ${DB}.\1_demo/" \
+      sql/analytics/register_kpis.sql > "$DEMO_TMP/register_kpis_demo.sql"
+  demo_kpi_sql="$DEMO_TMP/register_kpis_demo.sql"
 else
   demo_kpi_sql="sql/analytics/register_kpis.sql"
 fi
@@ -415,13 +497,31 @@ else
 fi
 superset_status="$(docker ps -a --filter "name=${SUPERSET}" --format '{{.Status}}')"
 if [[ "$superset_status" == Up* ]]; then
-  report superset_live NOT_VERIFIED "container running; import/publish state needs UI check"
+  # Check-then-run: query the live API for the committed dashboard UUID.
+  # Credentials are sourced silently from .env and never printed.
+  if check_superset_uuid; then
+    if [[ "$SUPERSET_COUNT" != "0" && "$SUPERSET_PUBLISHED" == "True" ]]; then
+      report superset_import DONE "uuid=$SUPERSET_UUID exists and is published"
+    else
+      report superset_import PARTIAL "uuid=$SUPERSET_UUID exists, published=$SUPERSET_PUBLISHED"
+    fi
+  elif (( DRY || VERIFY )); then
+    report superset_import MISSING "uuid=$SUPERSET_UUID not found; commands printed"
+  else
+    docker exec -i "$SUPERSET" tee /tmp/flight_delay_dashboard_export.zip < "$EXPORT" >/dev/null \
+      || fail "could not copy the export into Superset"
+    docker exec "$SUPERSET" superset import-dashboards \
+      --path /tmp/flight_delay_dashboard_export.zip \
+      --username "$SUPERSET_ADMIN_USER" || fail "Superset import failed"
+    report superset_import IMPORTED "uuid=$SUPERSET_UUID"
+  fi
 else
-  report superset_live NOT_VERIFIED "container stopped ($superset_status); kept stopped"
+  report superset_import NOT_VERIFIED "container stopped ($superset_status); kept stopped"
 fi
 if (( DRY || VERIFY )); then
   printf '  CMD: docker compose --profile dashboard up -d --no-deps --no-build --pull never superset\n'
-  printf '  CMD: docker exec %s superset import-dashboards --path /workspace/%s --username "$SUPERSET_ADMIN_USER"\n' "$SUPERSET" "$EXPORT"
+  printf '  CMD: docker exec -i %s tee /tmp/flight_delay_dashboard_export.zip < %s\n' "$SUPERSET" "$EXPORT"
+  printf '  CMD: docker exec %s superset import-dashboards --path /tmp/flight_delay_dashboard_export.zip --username "$SUPERSET_ADMIN_USER"\n' "$SUPERSET"
   printf '  NOTE: publish via UI (Publish) or API PUT /api/v1/dashboard/<id> {"published": true}\n'
 fi
 
