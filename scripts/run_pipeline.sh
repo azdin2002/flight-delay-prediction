@@ -211,9 +211,15 @@ spark_submit() {
 }
 beeline_write() {
   local sql="$1"
-  run_cmd docker exec "$THRIFT" /opt/spark/bin/beeline \
+  if (( DRY || VERIFY )); then
+    printf '  NOT EXECUTED (read-only mode): beeline -f /dev/stdin (%s lines)\n' \
+      "$(printf '%s\n' "$sql" | wc -l)"
+    return 0
+  fi
+  printf '%s\n' "$sql" | docker exec -i "$THRIFT" /opt/spark/bin/beeline \
     -u jdbc:hive2://localhost:10000/flight_delay -n hadoop \
-    --silent=true --outputformat=csv2 -e "$sql"
+    --silent=true --outputformat=csv2 -f /dev/stdin \
+    || fail "beeline DDL failed"
 }
 
 # Live UUID lookup. Never echoes credentials. Sets SUPERSET_COUNT and
