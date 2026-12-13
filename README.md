@@ -172,8 +172,11 @@ The disposable client mounts the persistent `flight_prediction_spark_ivy` volume
 
 It also mounts `docker/spark/conf/hdfs-site.xml` and `docker/spark/conf/spark-defaults.conf` read-only at the same paths as `spark-master`. Both set HDFS replication to **1**, so Parquet written by runner jobs does not become under-replicated on the single-DataNode test cluster.
 
+After a WSL restart, `bash scripts/cold_start.sh` waits up to five minutes for the core containers to be healthy and HDFS safe mode to be OFF, then prints a short status table; add `--verify` to also run the four-minute read-only check.
+
 ```bash
-bash scripts/run_pipeline.sh --dry-run      # print commands, read-only checks
+bash scripts/cold_start.sh                  # wait for a healthy cold start
+bash scripts/run_pipeline.sh --dry-run      # print planned steps only
 bash scripts/run_pipeline.sh --verify-only  # read-only counts and checks
 bash scripts/run_pipeline.sh                # execute missing steps only
 bash scripts/run_pipeline.sh --demo         # small demo database and paths
@@ -181,7 +184,8 @@ bash scripts/run_pipeline.sh --demo         # small demo database and paths
 
 Verified on this stack (2026-12-13):
 
-- `bash scripts/run_pipeline.sh --dry-run` — **VERIFIED**: all 14 checks reported `DONE` against the known counts (`curated_flights` 5,819,079; KPI 14/644/12/24/5; model 6/6/9/932,084/26); Superset live state `NOT_VERIFIED` because the container is intentionally stopped.
+- `bash scripts/run_pipeline.sh --dry-run` — **VERIFIED**: prints the planned steps/commands in under a second without starting Spark jobs or running count queries.
+- `bash scripts/cold_start.sh` — **VERIFIED**: printed the status table on the running stack and reported `cold start READY` without writes.
 - `bash scripts/run_pipeline.sh --verify-only` — **VERIFIED**: same counts, no writes, non-zero exit on any mismatch.
 - Engine gate and memory gate — **VERIFIED**: the script printed the runtime engine ID and `MemAvailable` above the 2.5 GiB threshold.
 
