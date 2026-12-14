@@ -75,6 +75,13 @@ fail() { log "FAIL $*"; exit 1; }
 report() { printf '%-24s %-12s %s\n' "step=$1" "$2" "$3"; }
 print_cmd() { printf '  CMD:'; printf ' %q' "$@"; printf '\n'; }
 
+# Every real mode requires the local images; --dry-run stays fully offline.
+if (( ! DRY )); then
+  log "Checking required Docker images"
+  python3 "$ROOT/scripts/check_images.py" \
+    || fail "required Docker images are missing; run the printed build commands first"
+fi
+
 # Dry-run only prints the plan. It must not start Spark jobs or run counts.
 print_plan() {
   local dir name db curated raw parquet analytics
@@ -190,6 +197,8 @@ spark_client() {
     docker run --rm --network "$NETWORK" --memory 1536m
     -v "$ROOT:/workspace:ro" -w /workspace
     -v flight_prediction_spark_ivy:/opt/spark/.home/.ivy2.5.2
+    -v "$ROOT/docker/spark/conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro"
+    -v "$ROOT/docker/spark/conf/hdfs-site.xml:/opt/spark/conf/hdfs-site.xml:ro"
     -e SPARK_HOME=/opt/spark
     -e HADOOP_USER_NAME=hadoop
     -e PYTHONPATH=/workspace:/opt/spark/python:/opt/spark/python/lib/py4j-0.10.9.9-src.zip
